@@ -1,68 +1,99 @@
 /**
- * 館内マップの設定
- * - image:       マップ画像のパス（実際の画像に差し替えるときはここを変更）
- * - aspectRatio: 画像の 横 ÷ 縦（例：1600×900 なら 1600 / 900）
+ * クイズのデータ
+ *
+ * - PRACTICE：操作練習の問題（「左」が正解）
+ * - QUESTIONS：本番の問題。上から順に全問出題します（左右の並びは毎回ランダム）
+ *
+ * 1問の書き方
+ *   map    : 「スポット」画面に出す館内マップ（赤いピン入り）
+ *   images : 選択肢の絵の看板に出す画像（correct = 正解側 / wrong = 不正解側）
+ *   ja / en: spot = スポット画面の案内文、question = 問題文、correct / wrong = 選択肢
  */
-const MAP_CONFIG = {
-  image: "images/map.svg",
-  aspectRatio: 1600 / 900,
+const PRACTICE = {
+  correctSide: "left",
+  ja: { question: "練習問題：半田赤レンガは100年以上の歴史を持つ？", left: "○（そう！）", right: "×（ちがう）" },
+  en: { question: "Practice: Is the Handa Red Brick Building over 100 years old?", left: "○ (Yes!)", right: "× (No)" },
 };
 
-/**
- * クイズの問題データ
- * - question: 問題文
- * - correct:  正解の選択肢
- * - wrong:    不正解の選択肢
- * - explain:  答えのあとに表示する解説
- * - place:    マップ画面に表示するヒントの場所の名前
- * - hint:     マップ画面に表示するヒント（何を見ればよいか）
- * - point:    マップ上のポイントの位置。画像の左上を 0、右下を 100 とした % で指定
- * 左右どちらに正解が出るかは、遊ぶたびにランダムで決まります。
- */
-const QUIZ_DATA = [
+const QUESTIONS = [
   {
-    question: "半田赤レンガ建物は、もともと何の工場として建てられた？",
-    correct: "ビール工場",
-    wrong: "お酢の工場",
-    explain: "1898年（明治31年）に「丸三麦酒」のビール工場として建てられました。半田はお酢づくりでも有名ですが、赤レンガ建物はビール工場です。",
-    place: "展示室1",
-    hint: "建物の歴史を紹介する展示を見てみよう。",
-    point: { x: 26.5, y: 38 },
+    map: "images/maps/map-01.png",
+    images: { correct: "images/choices/wall-brace.png", wrong: "images/choices/wall-brick.svg" },
+    ja: {
+      spot: "赤レンガを外から観察してみよう！",
+      question: "赤レンガ建物の南東側の壁に見られる、木枠とレンガを組み合わせた特徴的な構造は何？",
+      correct: "ハーフティン\nバー構造",
+      wrong: "組積造\n（そせきぞう）",
+    },
+    en: {
+      spot: "Look at the red brick building from the outside!",
+      question: "What is the distinctive structure combining timber frames and bricks on the southeast wall?",
+      correct: "Half-timbering",
+      wrong: "Masonry",
+    },
   },
   {
-    question: "半田赤レンガ建物が建てられたのは、何時代？",
-    correct: "明治時代",
-    wrong: "昭和時代",
-    explain: "完成は1898年（明治31年）。明治時代に建てられたレンガ建物として、全国でも有数の大きさをほこります。",
-    place: "エントランス",
-    hint: "建物の年表や案内板をチェックしよう。",
-    point: { x: 50, y: 74 },
+    map: "images/maps/map-02.png",
+    images: { correct: "images/choices/stairs-brick.png", wrong: "images/choices/stairs-wood.png" },
+    ja: {
+      spot: "長い廊下で階段を探してみよう！",
+      question: "創建当初からある、5階建ての塔屋最上階まで続いている階段は、何で作られてた？",
+      correct: "レンガ製階段",
+      wrong: "木製階段",
+    },
+    en: {
+      spot: "Find the stairs along the long corridor!",
+      question: "The original stairs lead up to the top of the 5-story tower. What are they made of?",
+      correct: "Brick stairs",
+      wrong: "Wooden stairs",
+    },
   },
   {
-    question: "ここで造られていたビールの名前は？",
-    correct: "カブトビール",
-    wrong: "カメビール",
-    explain: "「カブトビール」です。現在は復刻版が造られていて、赤レンガ建物で味わうことができます。",
-    place: "カフェ",
-    hint: "メニューやビールのラベルを見てみよう。",
-    point: { x: 76.5, y: 38 },
+    map: "images/maps/map-03.png",
+    images: { correct: "images/choices/arch-beam.png", wrong: "images/choices/t-beam.png" },
+    ja: {
+      spot: "通路の上を見上げてみよう！",
+      question: "高い耐震・耐火・断熱性能を持たせるために、床に採用された構造はどっち？",
+      correct: "アーチ型耐火床",
+      wrong: "格子型耐火床",
+    },
+    en: {
+      spot: "Look up above the passage!",
+      question: "Which floor structure was used for strong earthquake, fire and heat resistance?",
+      correct: "Arched fireproof floor",
+      wrong: "Grid fireproof floor",
+    },
   },
   {
-    question: "設計者の妻木頼黄（つまき よりなか）が設計した、もう一つの有名な建物は？",
-    correct: "横浜赤レンガ倉庫",
-    wrong: "東京駅 丸の内駅舎",
-    explain: "妻木頼黄は横浜赤レンガ倉庫も設計しました。東京駅丸の内駅舎の設計者は辰野金吾です。",
-    place: "展示室2",
-    hint: "設計者を紹介するパネルを探そう。",
-    point: { x: 53, y: 38 },
+    map: "images/maps/map-04.png",
+    images: { correct: "images/choices/wall-opening-arch.png", wrong: "images/choices/wall-opening-square.png" },
+    ja: {
+      spot: "パサージュの壁を観察してみよう！",
+      question: "ビール樽の収まりをよくするため、パサージュの内壁に施された工夫はどれ？",
+      correct: "丸い切り欠き壁",
+      wrong: "四角い切り\n欠き壁",
+    },
+    en: {
+      spot: "Look at the walls of the Passage!",
+      question: "What was done to the Passage's inner walls so beer barrels would fit well?",
+      correct: "Rounded notches",
+      wrong: "Square notches",
+    },
   },
   {
-    question: "太平洋戦争のとき、建物の外壁に残された跡は？",
-    correct: "戦闘機による銃撃の弾痕",
-    wrong: "落雷による焦げ跡",
-    explain: "戦時中、アメリカ軍の戦闘機による機銃掃射を受けました。その弾痕は今も外壁に残り、戦争の記憶を伝えています。",
-    place: "外壁",
-    hint: "建物の外に出て、レンガの壁をよく見てみよう。",
-    point: { x: 87.5, y: 71 },
+    map: "images/maps/map-05.png",
+    images: { correct: "images/choices/wall-bullets.png", wrong: "images/choices/wall-soot.png" },
+    ja: {
+      spot: "赤レンガ建物北側の外壁を見にいこう！",
+      question: "赤レンガ建物北側の外壁に今も残っている、第二次世界大戦の傷跡とは何？",
+      correct: "機銃掃射\nによる弾痕",
+      wrong: "火災による\n赤レンガの\n黒ずみ",
+    },
+    en: {
+      spot: "Go see the north outer wall of the building!",
+      question: "What WWII scar still remains on the north outer wall?",
+      correct: "Bullet holes from strafing",
+      wrong: "Soot from a fire",
+    },
   },
 ];

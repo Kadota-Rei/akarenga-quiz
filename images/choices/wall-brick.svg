@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
+  <!-- 仮の画像：組積造（レンガの壁）。本物の画像ができたら差し替えてください -->
+  <defs>
+    <pattern id="b" width="48" height="24" patternUnits="userSpaceOnUse">
+      <rect width="48" height="24" fill="#f3e3cf"/>
+      <rect x="1.5" y="1.5" width="45" height="9" fill="#d9644a"/>
+      <rect x="-22.5" y="13.5" width="45" height="9" fill="#e07a5c"/>
+      <rect x="25.5" y="13.5" width="45" height="9" fill="#cf5a43"/>
+    </pattern>
+  </defs>
+  <rect x="20" y="20" width="200" height="200" fill="url(#b)" stroke="#9c3d2c" stroke-width="3"/>
+</svg>

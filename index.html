@@ -1,107 +1,141 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="ja" class="lang-ja">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-  <meta name="theme-color" content="#8f3423">
+  <meta name="theme-color" content="#f8a93c">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="description" content="スマホを傾けて答える！半田赤レンガ建物のトロッコクイズ">
-  <title>半田赤レンガ トロッコクイズ</title>
+  <meta name="description" content="スマホを傾けて答える！半田赤レンガ建物のクイズラリー">
+  <title>半田赤レンガ クイズラリー</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <!-- 縦画面のときに表示する案内 -->
-  <div id="rotate-notice" class="rotate-notice" aria-live="polite">
-    <div class="rotate-icon" aria-hidden="true">📱</div>
-    <p>スマホを<strong>横向き</strong>にしてね</p>
+  <!-- 縦向きのときの案内 -->
+  <div class="rotate-notice">
+    <div class="rotate-phone" aria-hidden="true"></div>
+    <p data-text="rotate"></p>
   </div>
 
-  <main id="app">
-    <!-- タイトル画面 -->
-    <section id="screen-title" class="screen screen-title is-active" aria-labelledby="title-heading">
-      <div class="title-card">
-        <p class="title-sub">スマホを傾けて答えよう！</p>
-        <h1 id="title-heading" class="title-main">
-          <span class="title-line1">半田赤レンガ</span>
-          <span class="title-line2">トロッコクイズ</span>
-        </h1>
-        <button id="btn-start" class="btn btn-primary" type="button">スタート</button>
-        <p class="title-howto">
-          スマホを<strong>左右に傾けて</strong>トロッコを進めよう。全5問・2択！<br>
-          <span class="muted">傾きが使えないときは、選択肢をタップしても選べます。</span>
-        </p>
-        <label class="invert-toggle">
-          <input id="chk-invert" type="checkbox"> 傾きの左右を反転する
-        </label>
+  <!-- ゲーム画面全体：iPhone 14 の横画面（844×390）を基準に作り、画面に合わせて拡大縮小 -->
+  <div id="app" class="app">
+
+    <!-- ===== タイトル ===== -->
+    <section id="screen-title" class="screen screen-title is-active" data-step="start">
+      <h1 class="title-heading"><span data-text="titleMain"></span><span data-text="titleSub"></span></h1>
+      <div class="title-buttons step-start">
+        <button id="btn-start" class="draw-btn btn-start" type="button" data-text="start"></button>
+      </div>
+      <div class="title-buttons step-lang">
+        <button id="btn-lang-ja" class="draw-btn btn-japanese" type="button">日本語</button>
+        <button id="btn-lang-en" class="draw-btn btn-english" type="button">English</button>
+      </div>
+      <div class="title-buttons step-next">
+        <button id="btn-next" class="draw-btn btn-next" type="button" data-text="next"></button>
+        <label class="invert"><input id="chk-invert" type="checkbox"> <span data-text="invert"></span></label>
       </div>
     </section>
 
-    <!-- クイズ画面 -->
-    <section id="screen-game" class="screen screen-game" aria-label="クイズ">
-      <header class="hud">
-        <div id="hud-qnum" class="hud-qnum">第1問</div>
-        <ol id="hud-progress" class="hud-progress" aria-label="進み具合"></ol>
-        <div id="hud-timer" class="hud-timer" aria-label="残り時間">10</div>
-      </header>
+    <!-- ===== ルール説明 ===== -->
+    <section id="screen-rules" class="screen screen-rules">
+      <img class="rules-trolley" src="images/trolley/trolley-3.png" alt="">
+      <div class="rules-image">
+        <img id="rules-image" src="images/rules/rules-ja.jpg" alt="">
+        <div class="hold-ring" data-ring="left"><svg viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-arc" cx="22" cy="22" r="18"/></svg></div>
+        <div class="hold-ring" data-ring="right"><svg viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-arc" cx="22" cy="22" r="18"/></svg></div>
+      </div>
+      <button id="btn-help" class="btn-help" type="button" data-label="help"><img src="images/ui/btn-help.png" alt=""></button>
+      <p class="frame message rules-message" data-text="rulesMsg"></p>
+    </section>
 
-      <div id="question" class="question">問題文</div>
+    <!-- ===== クイズ ===== -->
+    <section id="screen-game" class="screen screen-game">
+      <div class="slider" id="slider" style="--p:1">
+        <div class="slider-bg"></div>
+        <div class="slider-fill"></div>
+        <img class="slider-marker" src="images/ui/slider-marker.png" alt="">
+      </div>
 
-      <div id="stage" class="stage">
-        <svg class="tracks" viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true">
-          <path class="rail-bed" d="M50 60 L50 40 L20 10 M50 40 L80 10" />
-          <path class="rail" d="M50 60 L50 40 L20 10 M50 40 L80 10" />
-        </svg>
+      <div class="count-sign">
+        <span class="count-bar"></span>
+        <img src="images/ui/sign-hanging.png" alt="">
+        <span id="count-text" class="count-text"></span>
+      </div>
 
-        <button id="choice-left" class="choice choice-left" type="button" data-side="left">
-          <span class="choice-arrow" aria-hidden="true">◀</span>
+      <p id="question" class="frame question"></p>
+
+      <!-- 選択肢（左） -->
+      <div class="side side-left" data-side="left">
+        <button id="choice-left" class="choice-sign" type="button">
+          <img src="images/ui/sign-left.png" alt="">
           <span class="choice-text"></span>
+          <span class="hold-ring" data-ring="left"><svg viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-arc" cx="22" cy="22" r="18"/></svg></span>
         </button>
-        <button id="choice-right" class="choice choice-right" type="button" data-side="right">
+        <div id="pic-left" class="pic-sign"><img class="pic-board" src="images/ui/sign-picture.png" alt=""><img class="pic-image" alt=""></div>
+      </div>
+
+      <!-- トロッコ -->
+      <div class="trolley-wrap">
+        <img id="trolley" class="trolley" src="images/trolley/trolley-3.png" alt="トロッコ">
+        <div id="judge-mark" class="judge-mark" aria-hidden="true"></div>
+      </div>
+
+      <!-- 選択肢（右） -->
+      <div class="side side-right" data-side="right">
+        <button id="choice-right" class="choice-sign" type="button">
+          <img src="images/ui/sign-right.png" alt="">
           <span class="choice-text"></span>
-          <span class="choice-arrow" aria-hidden="true">▶</span>
+          <span class="hold-ring" data-ring="right"><svg viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-arc" cx="22" cy="22" r="18"/></svg></span>
         </button>
-
-        <div id="trolley" class="trolley" aria-hidden="true">
-          <div class="trolley-body"></div>
-          <div class="trolley-wheel w1"></div>
-          <div class="trolley-wheel w2"></div>
-        </div>
-
-        <div id="mud" class="mud" aria-hidden="true"></div>
+        <div id="pic-right" class="pic-sign"><img class="pic-board" src="images/ui/sign-picture.png" alt=""><img class="pic-image" alt=""></div>
       </div>
 
-      <div class="tilt-meter" aria-hidden="true">
-        <span>◀</span>
-        <div class="tilt-track"><div id="tilt-knob" class="tilt-knob"></div></div>
-        <span>▶</span>
-      </div>
+      <!-- 下の文字の枠 / マップ確認ボタン -->
+      <p id="message" class="frame message"></p>
+      <div class="hold-ring ready-ring" data-ring="any"><svg viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-arc" cx="22" cy="22" r="18"/></svg></div>
+      <button id="btn-map" class="green-btn btn-map" type="button" data-text="mapButton"></button>
 
-      <!-- 正解・不正解の判定 -->
-      <div id="judge" class="judge" role="dialog" aria-modal="true" aria-labelledby="judge-title">
-        <div class="judge-card">
-          <div id="judge-mark" class="judge-mark">○</div>
-          <h2 id="judge-title" class="judge-title">正解！</h2>
-          <p id="judge-answer" class="judge-answer"></p>
-          <p id="judge-explain" class="judge-explain"></p>
-          <button id="btn-next" class="btn btn-primary" type="button">次の問題へ</button>
+      <!-- スポット（マップ確認） -->
+      <div id="spot" class="spot">
+        <div class="spot-text">
+          <p id="spot-title" class="spot-title"></p>
+          <p id="spot-desc" class="spot-desc"></p>
         </div>
+        <button id="btn-arrived" class="green-btn btn-arrived" type="button" data-text="arrived"></button>
+        <div class="spot-map"><img id="spot-map" alt=""></div>
       </div>
     </section>
 
-    <!-- 結果画面 -->
-    <section id="screen-result" class="screen screen-result" aria-labelledby="result-heading">
-      <div class="result-card">
-        <h2 id="result-heading" class="result-heading">結果発表</h2>
-        <p class="result-score"><span id="result-num">0</span><small> / 5問 正解</small></p>
-        <p id="result-message" class="result-message"></p>
-        <div class="result-buttons">
-          <button id="btn-retry" class="btn btn-primary" type="button">もう一度挑戦</button>
-          <button id="btn-title" class="btn btn-secondary" type="button">タイトルに戻る</button>
-        </div>
+    <!-- ===== 結果 ===== -->
+    <section id="screen-result" class="screen screen-result">
+      <h2 class="result-title"><span id="result-title"></span><span id="result-line" class="result-line"></span></h2>
+      <div class="result-card result-detail">
+        <p data-text="detail"></p>
+        <p id="result-time"></p>
+        <p id="result-accuracy"></p>
+        <p data-text="finalScore"></p>
+        <p id="result-score"></p>
       </div>
+      <img id="result-trolley" class="result-trolley" src="images/trolley/trolley-3.png" alt="">
+      <div class="result-card result-ranking">
+        <p data-text="ranking"></p>
+        <ol id="ranking-list" class="ranking-list"></ol>
+      </div>
+      <button id="btn-title" class="navy-btn btn-title" type="button" data-text="btnTitle"></button>
+      <button id="btn-retry" class="navy-btn btn-retry" type="button" data-text="btnRetry"></button>
     </section>
-  </main>
 
+    <!-- ===== 困ったとき（センサーの許可を取り消してしまったとき） ===== -->
+    <div id="help" class="overlay help" hidden>
+      <div class="help-panel">
+        <p id="help-note" class="help-note"></p>
+        <img class="help-image" src="images/ui/guide-permission.jpg" alt="">
+        <button id="btn-help-close" class="navy-btn btn-help-close" type="button" data-text="close"></button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/texts.js"></script>
   <script src="js/quiz-data.js"></script>
   <script src="js/main.js"></script>
 </body>

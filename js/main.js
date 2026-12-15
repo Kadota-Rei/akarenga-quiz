@@ -1,176 +1,215 @@
 /**
- * 半田赤レンガ トロッコクイズ
- * 館内マップでヒントの場所を確認 → スマホを左右に傾けてキープ（ホールド）して2択に答える。
+ * 半田赤レンガ クイズラリー
+ * タイトル → ルール説明 → 練習問題 → 本番5問（問題を見る → スポットで場所を確認 → 答える）→ 結果
+ * スマホを左右に傾けてキープ（ホールド）すると選択肢が決まります。
  */
 (() => {
   "use strict";
 
-  // ---------- 設定 ----------
-  const TIME_LIMIT = 10;       // 1問の制限時間（秒）。過ぎたら強制的に不正解
-  const HOLD_MS = 500;         // 傾けたままキープすると決定になる時間（ミリ秒）
-  const DEAD_ZONE = 0.2;       // この傾き（約12°）未満はどちらも選ばない
-  const FULL_TILT = 0.5;       // この傾き（約30°）でトロッコが最大まで傾く
-  const SMOOTHING = 0.25;      // 傾きのなめらかさ（0〜1、小さいほどなめらか）
-  const MAX_ANGLE = 20;        // トロッコの最大の傾き（度）
-  const SCORE_BASE = 500;      // 正解したときの基本点
-  const SCORE_TIME_BONUS = 500; // 残り時間に応じたボーナスの最大値（すぐ答えるほど高い）
-  const RANKING_KEY = "handa-akarenga-quiz-ranking";
-  const RANKING_SIZE = 10;     // ランキングに残す件数
+  const C = GAME_CONFIG;
+  const STAGE_W = 844;     // iPhone 14 の横画面の幅
+  const STAGE_H = 390;     // iPhone 14 の横画面の高さ
+  const DEAD_ZONE = 0.2;   // この傾き（約12°）未満はどちらも選ばない
+  const FULL_TILT = 0.5;   // この傾き（約30°）でトロッコが最大まで傾く
+  const SMOOTHING = 0.25;  // 傾きのなめらかさ（0〜1）
+  const MAX_ANGLE = 16;    // トロッコの最大の傾き（度）
+  const ARC_LENGTH = 2 * Math.PI * 18;
+  const RANKING_KEY = "handa-akarenga-quizrally-ranking-v2";
+  const LANG_KEY = "handa-akarenga-quizrally-lang";
 
   // ---------- 要素 ----------
   const $ = (id) => document.getElementById(id);
+  const root = document.documentElement;
+  const app = $("app");
   const screens = {
     title: $("screen-title"),
-    map: $("screen-map"),
+    rules: $("screen-rules"),
     game: $("screen-game"),
     result: $("screen-result"),
   };
+  const game = screens.game;
   const el = {
-    mapInner: $("map-inner"),
-    mapImage: $("map-image"),
-    mapPoints: $("map-points"),
-    mapQnum: $("map-qnum"),
-    mapPlace: $("map-place"),
-    mapHint: $("map-hint"),
-    qnum: $("hud-qnum"),
-    hudScore: $("hud-score"),
-    progress: $("hud-progress"),
-    timer: $("hud-timer"),
-    question: $("question"),
-    choiceLeft: $("choice-left"),
-    choiceRight: $("choice-right"),
-    hold: $("hold"),
-    holdArc: $("hold-arc"),
-    holdLabel: $("hold-label"),
-    trolley: $("trolley"),
-    mud: $("mud"),
-    tiltKnob: $("tilt-knob"),
-    judge: $("judge"),
-    judgeMark: $("judge-mark"),
-    judgeTitle: $("judge-title"),
-    judgePoints: $("judge-points"),
-    judgeAnswer: $("judge-answer"),
-    judgeExplain: $("judge-explain"),
-    btnNext: $("btn-next"),
-    resultScore: $("result-score"),
-    resultCorrect: $("result-correct"),
-    resultRank: $("result-rank"),
-    resultMessage: $("result-message"),
-    rankingList: $("ranking-list"),
     invert: $("chk-invert"),
+    rulesImage: $("rules-image"),
+    slider: $("slider"),
+    countText: $("count-text"),
+    question: $("question"),
+    choice: { left: $("choice-left"), right: $("choice-right") },
+    picImage: {
+      left: $("pic-left").querySelector(".pic-image"),
+      right: $("pic-right").querySelector(".pic-image"),
+    },
+    trolley: $("trolley"),
+    judgeMark: $("judge-mark"),
+    message: $("message"),
+    spotTitle: $("spot-title"),
+    spotDesc: $("spot-desc"),
+    spotMap: $("spot-map"),
+    resultTitle: $("result-title"),
+    resultLine: $("result-line"),
+    resultTime: $("result-time"),
+    resultAccuracy: $("result-accuracy"),
+    resultScore: $("result-score"),
+    resultTrolley: $("result-trolley"),
+    rankingList: $("ranking-list"),
+    help: $("help"),
+    helpNote: $("help-note"),
   };
-  const ARC_LENGTH = 2 * Math.PI * 18; // サークルの円周（r=18）
+  const ringSets = {
+    rules: {
+      left: screens.rules.querySelector('[data-ring="left"]'),
+      right: screens.rules.querySelector('[data-ring="right"]'),
+    },
+    choice: {
+      left: game.querySelector('.side-left [data-ring="left"]'),
+      right: game.querySelector('.side-right [data-ring="right"]'),
+    },
+    ready: {
+      left: game.querySelector('[data-ring="any"]'),
+      right: game.querySelector('[data-ring="any"]'),
+    },
+  };
 
   // ---------- 状態 ----------
   const state = {
-    questions: [],     // 今回出題する問題（左右をランダムに割り当て済み）
-    index: 0,
-    score: 0,
-    correctCount: 0,
-    results: [],       // 各問の正誤（true / false）
-    phase: "idle",     // idle | map | answering | reveal | judged
-    tilt: 0,           // なめらかにした傾き（右に傾けると＋）
-    manualSide: null,  // タップ・キーで選んだ側（傾きが使えない環境用）
-    holdSide: null,    // いまキープしている側
-    holdStart: 0,
-    startTime: 0,      // 問題が表示された時刻
-    rafId: 0,
-    lastShownSec: null,
+    tilt: 0,
+    manualSide: null,
+    hold: null,   // { mode, rings, side, start, onDecide }
+    timer: null,  // { start, total }
+    run: null,    // 1回のプレイの記録
+    current: null, // 出題中の問題（左右を割り当て済み）
+    timeouts: [],
   };
 
-  // ---------- 画面切り替え ----------
+  // ---------- 画面サイズ：844×390 の舞台を画面いっぱいに拡大縮小 ----------
+  function fitStage() {
+    const scale = Math.min(window.innerWidth / STAGE_W, window.innerHeight / STAGE_H);
+    app.style.setProperty("--scale", scale.toFixed(4));
+  }
+  window.addEventListener("resize", fitStage);
+  window.addEventListener("orientationchange", () => setTimeout(fitStage, 200));
+  fitStage();
+
+  // ---------- 言語 ----------
+  let lang = localStorage.getItem(LANG_KEY) === "en" ? "en" : "ja";
+  function t(key, vars = {}) {
+    const s = (TEXTS[lang] && TEXTS[lang][key]) ?? TEXTS.ja[key] ?? key;
+    return s.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? ""));
+  }
+  function applyLang() {
+    root.lang = lang;
+    root.classList.toggle("lang-ja", lang === "ja");
+    root.classList.toggle("lang-en", lang === "en");
+    document.querySelectorAll("[data-text]").forEach((n) => { n.textContent = t(n.dataset.text); });
+    document.querySelectorAll("[data-label]").forEach((n) => { n.setAttribute("aria-label", t(n.dataset.label)); });
+    el.rulesImage.src = ASSETS.rules[lang];
+    el.rulesImage.alt = t("rulesAlt");
+    document.title = t("pageTitle");
+  }
+  function setLang(next) {
+    lang = next;
+    try { localStorage.setItem(LANG_KEY, lang); } catch (err) { /* 保存できなくても続行 */ }
+    applyLang();
+  }
+
+  // ---------- 画像の読み込み ----------
+  // 置いてある画像だけ <html> に has-○○ を付けて使う
+  Object.entries(ASSETS.optional).forEach(([key, src]) => {
+    const img = new Image();
+    img.onload = () => root.classList.add(`has-${key}`);
+    img.src = src;
+  });
+  [...ASSETS.trolley, ...QUESTIONS.flatMap((q) => [q.map, q.images && q.images.correct, q.images && q.images.wrong])]
+    .filter(Boolean)
+    .forEach((src) => { new Image().src = src; });
+
+  // ---------- 画面切り替え・タイマー類 ----------
   function showScreen(name) {
     Object.values(screens).forEach((s) => s.classList.remove("is-active"));
     screens[name].classList.add("is-active");
   }
+  function setMode(mode) { game.dataset.mode = mode; }
+  function later(fn, ms) { state.timeouts.push(setTimeout(fn, ms)); }
+  function clearLater() { state.timeouts.forEach(clearTimeout); state.timeouts = []; }
 
   // ---------- 傾きセンサー ----------
   function screenAngle() {
-    if (screen.orientation && typeof screen.orientation.angle === "number") {
-      return screen.orientation.angle;
-    }
+    if (screen.orientation && typeof screen.orientation.angle === "number") return screen.orientation.angle;
     return typeof window.orientation === "number" ? window.orientation : 0;
   }
 
-  /**
-   * deviceorientation の beta / gamma から「画面の右側が下がった量」を求める。
-   * iOS / Android で向きがそろっている deviceorientation を使い、
-   * 横画面の向き（90° / 270°）にも対応する。結果は -1〜1（sin の値）。
-   */
+  /** deviceorientation から「画面の右側が下がった量」（-1〜1）を求める。横画面の向きにも対応 */
   function onOrientation(e) {
     if (e.beta == null || e.gamma == null) return;
     const b = (e.beta * Math.PI) / 180;
     const g = (e.gamma * Math.PI) / 180;
     const angle = ((screenAngle() % 360) + 360) % 360;
-
     let raw;
     if (angle === 90) raw = Math.sin(b);
     else if (angle === 270) raw = -Math.sin(b);
     else if (angle === 180) raw = -Math.cos(b) * Math.sin(g);
-    else raw = Math.cos(b) * Math.sin(g); // 縦画面（参考用）
-
+    else raw = Math.cos(b) * Math.sin(g);
     if (el.invert.checked) raw = -raw;
     state.tilt += (raw - state.tilt) * SMOOTHING;
-
-    // はっきり傾けたら、タップでの選択より傾きを優先する
     if (Math.abs(state.tilt) >= DEAD_ZONE) state.manualSide = null;
-    if (state.phase === "answering") updateLeanVisual();
   }
 
   let sensorListening = false;
   async function requestSensorPermission() {
-    // 許可されなかった場合はイベントが届かないだけなので、リスナーは常に登録する
     if (!sensorListening) {
       window.addEventListener("deviceorientation", onOrientation);
       sensorListening = true;
     }
-    // iOS 13以降はユーザー操作の中で許可を求める必要がある
     const DOE = window.DeviceOrientationEvent;
     if (DOE && typeof DOE.requestPermission === "function") {
-      try {
-        return (await DOE.requestPermission()) === "granted";
-      } catch (err) {
-        return false;
-      }
+      try { return (await DOE.requestPermission()) === "granted"; } catch (err) { return false; }
     }
     return true;
   }
 
-  // 横画面固定・全画面（対応ブラウザのみ。失敗しても続行）
   async function tryLandscape() {
     try {
-      if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
-        await document.documentElement.requestFullscreen({ navigationUI: "hide" });
-      }
-      if (screen.orientation && screen.orientation.lock) {
-        await screen.orientation.lock("landscape");
-      }
-    } catch (err) {
-      /* iOS などは未対応なので何もしない */
-    }
+      if (root.requestFullscreen && !document.fullscreenElement) await root.requestFullscreen({ navigationUI: "hide" });
+      if (screen.orientation && screen.orientation.lock) await screen.orientation.lock("landscape");
+    } catch (err) { /* 未対応のブラウザでは何もしない */ }
   }
 
-  // ---------- 効果音（Web Audio、ファイル不要） ----------
+  function currentSide() {
+    if (state.manualSide) return state.manualSide;
+    if (state.tilt > DEAD_ZONE) return "right";
+    if (state.tilt < -DEAD_ZONE) return "left";
+    return null;
+  }
+  function currentLean() {
+    if (state.manualSide) return state.manualSide === "left" ? -0.8 : 0.8;
+    return Math.max(-1, Math.min(1, state.tilt / FULL_TILT));
+  }
+
+  /** トロッコを、傾けた側の車輪を軸にして傾ける */
+  function setTrolleyLean(lean) {
+    el.trolley.style.transformOrigin = lean >= 0 ? "88% 100%" : "12% 100%";
+    el.trolley.style.transform = `rotate(${(lean * MAX_ANGLE).toFixed(2)}deg)`;
+  }
+
+  // ---------- 効果音 ----------
   let audioCtx = null;
   function beep(freqs, duration = 0.15, type = "square") {
     try {
       audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-      let t = audioCtx.currentTime;
+      let time = audioCtx.currentTime;
       freqs.forEach((f) => {
         const osc = audioCtx.createOscillator();
         const gain = audioCtx.createGain();
         osc.type = type;
         osc.frequency.value = f;
-        gain.gain.setValueAtTime(0.08, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+        gain.gain.setValueAtTime(0.08, time);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + duration);
         osc.connect(gain).connect(audioCtx.destination);
-        osc.start(t);
-        osc.stop(t + duration);
-        t += duration * 0.9;
+        osc.start(time);
+        osc.stop(time + duration);
+        time += duration * 0.9;
       });
-    } catch (err) {
-      /* 音が出せない環境では無視 */
-    }
+    } catch (err) { /* 音が出せない環境では無視 */ }
   }
   const sound = {
     tick: () => beep([880], 0.08),
@@ -180,362 +219,350 @@
     start: () => beep([523, 659, 784], 0.1, "triangle"),
   };
 
-  // ---------- 館内マップ ----------
-  el.mapImage.src = MAP_CONFIG.image;
-  el.mapInner.style.setProperty("--map-ratio", MAP_CONFIG.aspectRatio);
-
-  function showMap() {
-    const q = state.questions[state.index];
-    state.phase = "map";
-    el.mapQnum.textContent = `第${state.index + 1}問`;
-    el.mapPlace.textContent = q.place;
-    el.mapHint.textContent = q.hint;
-
-    el.mapPoints.innerHTML = "";
-    state.questions.forEach((item, i) => {
-      const pin = document.createElement("div");
-      pin.className = "map-pin";
-      if (i < state.index) pin.classList.add("is-done");
-      if (i === state.index) pin.classList.add("is-current");
-      pin.style.left = `${item.point.x}%`;
-      pin.style.top = `${item.point.y}%`;
-      pin.textContent = i + 1;
-      pin.title = item.place;
-      el.mapPoints.appendChild(pin);
+  // ---------- ホールド（傾けてキープで決定） ----------
+  /** mode "choice"：左右どちらかを選ぶ / "any"：どちらに傾けても「進む」 */
+  function startHold(mode, rings, onDecide) {
+    state.manualSide = null;
+    state.hold = { mode, rings, side: null, start: 0, onDecide };
+    resetRings(rings);
+  }
+  function stopHold() {
+    if (state.hold) resetRings(state.hold.rings);
+    state.hold = null;
+    el.choice.left.classList.remove("is-holding");
+    el.choice.right.classList.remove("is-holding");
+  }
+  function resetRings(rings) {
+    new Set([rings.left, rings.right]).forEach((r) => {
+      r.classList.remove("is-show", "is-done");
+      r.querySelector(".ring-arc").style.strokeDashoffset = ARC_LENGTH;
     });
-    showScreen("map");
   }
 
-  // ---------- ゲーム進行 ----------
-  function startGame() {
-    state.questions = QUIZ_DATA.map((q) => {
-      const correctSide = Math.random() < 0.5 ? "left" : "right";
-      return {
-        ...q,
-        correctSide,
-        left: correctSide === "left" ? q.correct : q.wrong,
-        right: correctSide === "right" ? q.correct : q.wrong,
-      };
-    });
-    state.index = 0;
-    state.score = 0;
-    state.correctCount = 0;
-    state.results = [];
-    sound.start();
-    showMap();
+  function updateHold(now) {
+    const h = state.hold;
+    const side = currentSide();
+    if (side !== h.side) {
+      h.side = side;
+      h.start = now;
+      resetRings(h.rings);
+      if (side) h.rings[side].classList.add("is-show");
+      if (h.mode === "choice") {
+        el.choice.left.classList.toggle("is-holding", side === "left");
+        el.choice.right.classList.toggle("is-holding", side === "right");
+      }
+    }
+    if (!side) return;
+    const progress = Math.min(1, (now - h.start) / C.holdMs);
+    h.rings[side].querySelector(".ring-arc").style.strokeDashoffset = (ARC_LENGTH * (1 - progress)).toFixed(2);
+    if (progress >= 1) {
+      h.rings[side].classList.add("is-done");
+      state.hold = null;
+      sound.decide();
+      setTimeout(() => resetRings(h.rings), 350);
+      h.onDecide(side, now);
+    }
   }
 
-  function renderProgress() {
-    el.progress.innerHTML = "";
-    state.questions.forEach((_, i) => {
-      const li = document.createElement("li");
-      if (i < state.results.length) li.className = state.results[i] ? "is-ok" : "is-ng";
-      else if (i === state.index) li.className = "is-current";
-      el.progress.appendChild(li);
-    });
+  // ---------- 毎フレームの処理 ----------
+  const LEAN_MODES = ["practice", "ready", "question"];
+  function frame(now) {
+    if (game.classList.contains("is-active") && LEAN_MODES.includes(game.dataset.mode)) {
+      setTrolleyLean(currentLean());
+    }
+    if (state.timer) updateTimer(now);
+    if (state.hold && el.help.hidden) updateHold(now);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // ---------- 時間制限（スライダー） ----------
+  function setSlider(p) { el.slider.style.setProperty("--p", p.toFixed(4)); }
+  function startTimer() {
+    state.timer = { start: performance.now(), total: C.timeLimit * 1000, lastSec: null };
+  }
+  function elapsedMs(now = performance.now()) {
+    return state.timer ? Math.min(state.timer.total, now - state.timer.start) : 0;
+  }
+  function updateTimer(now) {
+    const tm = state.timer;
+    const remain = tm.total - elapsedMs(now);
+    setSlider(remain / tm.total);
+    const sec = Math.ceil(remain / 1000);
+    if (sec !== tm.lastSec) {
+      tm.lastSec = sec;
+      if (sec <= 3 && sec > 0) sound.tick();
+    }
+    if (remain <= 0) {
+      state.timer = null;
+      stopHold();
+      judge(null, tm.total); // 時間切れ → 強制的に不正解
+    }
+  }
+
+  // ---------- クイズ画面の部品 ----------
+  function trolleySrc(misses) {
+    return ASSETS.trolley[Math.max(0, ASSETS.trolley.length - 1 - misses)];
   }
 
   function resetStage() {
-    el.mud.className = "mud";
-    [el.choiceLeft, el.choiceRight].forEach((c) => {
-      c.className = `choice choice-${c.dataset.side}`;
-      c.disabled = false;
+    game.classList.remove("is-ok", "is-ng");
+    el.judgeMark.className = "judge-mark";
+    el.message.className = "frame message";
+    ["left", "right"].forEach((s) => {
+      el.choice[s].className = "choice-sign";
+      el.choice[s].disabled = false;
     });
-    el.hold.className = "hold";
-    el.holdLabel.textContent = "HOLD";
-    setRing(0);
     setTrolleyLean(0);
-    el.tiltKnob.style.left = "50%";
-    el.timer.className = "hud-timer";
-    el.judge.className = "judge";
   }
 
-  function startQuestion() {
-    const q = state.questions[state.index];
+  function setChoices(left, right, leftImg, rightImg) {
+    el.choice.left.querySelector(".choice-text").textContent = left;
+    el.choice.right.querySelector(".choice-text").textContent = right;
+    const showPics = Boolean(leftImg && rightImg);
+    game.classList.toggle("has-pics", showPics);
+    if (showPics) {
+      el.picImage.left.src = leftImg;
+      el.picImage.right.src = rightImg;
+    }
+  }
+
+  function lockChoices(side) {
+    ["left", "right"].forEach((s) => {
+      el.choice[s].disabled = true;
+      el.choice[s].classList.remove("is-holding");
+      el.choice[s].classList.toggle("is-selected", s === side);
+      el.choice[s].classList.toggle("is-dim", Boolean(side) && s !== side);
+    });
+  }
+
+  function showFeedback(kind, text) {
+    const ok = kind === "ok";
+    game.classList.add(ok ? "is-ok" : "is-ng");
+    el.judgeMark.className = `judge-mark ${ok ? "is-ok" : "is-ng"}`;
+    el.message.textContent = text;
+    el.message.classList.add(kind === "timeup" ? "is-timeup-text" : ok ? "is-ok-text" : "is-ng-text");
+    ok ? sound.ok() : sound.ng();
+  }
+
+  // ---------- 流れ：タイトル ----------
+  function goTitle() {
+    clearLater();
+    state.timer = null;
+    stopHold();
+    screens.title.dataset.step = "start";
+    showScreen("title");
+  }
+
+  // ---------- ルール説明 ----------
+  function showRules() {
+    clearLater();
+    showScreen("rules");
+    startHold("any", ringSets.rules, () => later(startPractice, 300));
+  }
+
+  function openHelp(note = "") {
+    el.helpNote.textContent = note;
+    el.help.hidden = false;
+  }
+
+  // ---------- 練習問題 ----------
+  function startPractice() {
+    clearLater();
+    stopHold();
+    const p = PRACTICE[lang] || PRACTICE.ja;
+    setMode("practice");
     resetStage();
-    state.manualSide = null;
-    state.holdSide = null;
-    state.lastShownSec = null;
-
-    el.qnum.textContent = `第${state.index + 1}問`;
-    el.hudScore.textContent = state.score.toLocaleString();
-    el.question.textContent = q.question;
-    el.choiceLeft.querySelector(".choice-text").textContent = q.left;
-    el.choiceRight.querySelector(".choice-text").textContent = q.right;
-    renderProgress();
+    el.trolley.src = trolleySrc(0);
+    el.countText.textContent = t("tutorial");
+    el.question.textContent = p.question;
+    setChoices(p.left, p.right);
+    setSlider(1);
+    el.message.textContent = t("practiceMsg");
     showScreen("game");
-
-    state.phase = "answering";
-    state.startTime = performance.now();
-    updateLeanVisual();
-    cancelAnimationFrame(state.rafId);
-    state.rafId = requestAnimationFrame(tick);
-  }
-
-  /** いま選ぼうとしている側（傾き or タップ） */
-  function currentSide() {
-    if (state.manualSide) return state.manualSide;
-    if (state.tilt > DEAD_ZONE) return "right";
-    if (state.tilt < -DEAD_ZONE) return "left";
-    return null;
-  }
-
-  function currentLean() {
-    if (state.manualSide) return state.manualSide === "left" ? -0.8 : 0.8;
-    return Math.max(-1, Math.min(1, state.tilt / FULL_TILT));
-  }
-
-  /** トロッコを、傾けた側の車輪を軸にして傾ける */
-  function setTrolleyLean(lean) {
-    // 車輪の中心は左右とも端から約27%の位置
-    el.trolley.style.transformOrigin = lean >= 0 ? "73% 100%" : "27% 100%";
-    el.trolley.style.transform = `rotate(${(lean * MAX_ANGLE).toFixed(2)}deg)`;
-  }
-
-  function updateLeanVisual() {
-    const lean = currentLean();
-    setTrolleyLean(lean);
-    el.tiltKnob.style.left = `${50 + lean * 50}%`;
-  }
-
-  function setRing(progress) {
-    el.holdArc.style.strokeDashoffset = (ARC_LENGTH * (1 - progress)).toFixed(2);
-  }
-
-  /** 毎フレームの処理：制限時間とホールドの判定 */
-  function tick(now) {
-    if (state.phase !== "answering") return;
-    const elapsed = now - state.startTime;
-    const remainMs = TIME_LIMIT * 1000 - elapsed;
-
-    // 残り時間の表示
-    const sec = Math.max(0, Math.ceil(remainMs / 1000));
-    if (sec !== state.lastShownSec) {
-      state.lastShownSec = sec;
-      el.timer.textContent = sec;
-      el.timer.classList.toggle("is-hurry", sec <= 3);
-      if (sec <= 3 && sec > 0) sound.tick();
-    }
-    if (remainMs <= 0) {
-      timeUp();
-      return;
-    }
-
-    // ホールドの判定
-    const side = currentSide();
-    if (side !== state.holdSide) {
-      state.holdSide = side;
-      state.holdStart = now;
-      el.hold.className = side ? `hold is-show is-${side}` : "hold";
-      el.choiceLeft.classList.toggle("is-holding", side === "left");
-      el.choiceRight.classList.toggle("is-holding", side === "right");
-    }
-    if (side) {
-      const progress = Math.min(1, (now - state.holdStart) / HOLD_MS);
-      setRing(progress);
-      if (progress >= 1) {
-        decide(side, elapsed);
-        return;
-      }
-    } else {
-      setRing(0);
-    }
-
-    state.rafId = requestAnimationFrame(tick);
-  }
-
-  /** 選択肢が決まった：タイマーを止めて答え合わせへ */
-  function decide(side, elapsedMs) {
-    state.phase = "reveal";
-    el.timer.classList.remove("is-hurry");
-    el.timer.classList.add("is-stopped");
-    el.choiceLeft.disabled = true;
-    el.choiceRight.disabled = true;
-    el.hold.classList.add("is-done");
-    el.holdLabel.textContent = "決定!";
-    sound.decide();
-
-    const selected = side === "left" ? el.choiceLeft : el.choiceRight;
-    const other = side === "left" ? el.choiceRight : el.choiceLeft;
-    selected.classList.remove("is-holding");
-    selected.classList.add("is-selected");
-    other.classList.add("is-dim");
-
-    const q = state.questions[state.index];
-    const isCorrect = side === q.correctSide;
-    const remainRatio = Math.max(0, (TIME_LIMIT * 1000 - elapsedMs) / (TIME_LIMIT * 1000));
-    const points = isCorrect ? SCORE_BASE + Math.round(SCORE_TIME_BONUS * remainRatio) : 0;
-
-    setTimeout(() => {
-      el.hold.className = "hold";
-      if (isCorrect) {
-        selected.classList.add("is-broken"); // 紙の壁を突き破る
+    startHold("choice", ringSets.choice, (side) => {
+      lockChoices(side);
+      setMode("feedback");
+      if (side === PRACTICE.correctSide) {
+        showFeedback("ok", t("practiceOk"));
+        later(showReady, C.feedbackMs);
       } else {
-        el.mud.classList.add("is-splash");   // 泥にドボン
+        showFeedback("ng", t("practiceNg"));
+        later(startPractice, C.feedbackMs);
       }
-      finishQuestion({ isCorrect, points, elapsedMs, timeUp: false });
-    }, 700);
+    });
   }
 
-  /** 制限時間切れ：強制的に不正解 */
-  function timeUp() {
-    state.phase = "reveal";
-    el.timer.textContent = 0;
-    el.timer.classList.remove("is-hurry");
-    el.timer.classList.add("is-stopped");
-    el.choiceLeft.disabled = true;
-    el.choiceRight.disabled = true;
-    el.hold.className = "hold";
-    el.mud.classList.add("is-splash");
-    finishQuestion({ isCorrect: false, points: 0, elapsedMs: TIME_LIMIT * 1000, timeUp: true });
+  // ---------- 本番前の案内 ----------
+  function showReady() {
+    clearLater();
+    stopHold();
+    setMode("ready");
+    resetStage();
+    el.trolley.src = trolleySrc(0);
+    el.message.textContent = t("ready1");
+    showScreen("game");
+    later(() => {
+      el.message.textContent = t("ready2", { total: QUESTIONS.length });
+      startHold("any", ringSets.ready, () => {
+        sound.start();
+        later(startRun, 300);
+      });
+    }, 2200);
   }
 
-  function finishQuestion({ isCorrect, points, elapsedMs, timeUp: isTimeUp }) {
-    const q = state.questions[state.index];
-    state.results.push(isCorrect);
-    if (isCorrect) state.correctCount++;
-    state.score += points;
-    isCorrect ? sound.ok() : sound.ng();
-
-    setTimeout(() => {
-      state.phase = "judged";
-      el.hudScore.textContent = state.score.toLocaleString();
-      el.judge.classList.add("is-show", isCorrect ? "is-ok" : "is-ng");
-      el.judgeMark.textContent = isCorrect ? "○" : "×";
-      el.judgeTitle.textContent = isCorrect ? "正解！" : isTimeUp ? "時間切れ…" : "不正解…";
-      el.judgePoints.textContent = isCorrect
-        ? `+${points}点（${(elapsedMs / 1000).toFixed(1)}秒）`
-        : "+0点";
-      el.judgeAnswer.textContent = `答え：${q.correct}`;
-      el.judgeExplain.textContent = q.explain;
-      const isLast = state.index === state.questions.length - 1;
-      el.btnNext.textContent = isLast ? "結果を見る" : "次の問題のマップへ";
-      renderProgress();
-    }, isCorrect ? 500 : 800);
+  // ---------- 本番 ----------
+  function startRun() {
+    state.run = { index: 0, correct: 0, misses: 0, answerMs: 0, score: 0 };
+    showQuestionPreview();
   }
 
-  function next() {
-    if (state.phase !== "judged") return;
-    state.index++;
-    if (state.index >= state.questions.length) showResult();
-    else showMap();
+  /** 問題と選択肢を見せる（まだ時間は進まない）→「マップを確認してみよう！」 */
+  function showQuestionPreview() {
+    clearLater();
+    stopHold();
+    const r = state.run;
+    const q = QUESTIONS[r.index];
+    const text = q[lang] || q.ja;
+    const correctSide = Math.random() < 0.5 ? "left" : "right";
+    const imgs = q.images || {};
+    const pick = (side, a, b) => (side === correctSide ? a : b);
+    state.current = { q, text, correctSide };
+
+    setMode("preview");
+    resetStage();
+    el.trolley.src = trolleySrc(r.misses);
+    el.countText.textContent = t("qCount", { n: r.index + 1, total: QUESTIONS.length });
+    el.question.textContent = t("qPrefix", { n: r.index + 1 }) + text.question;
+    setChoices(
+      pick("left", text.correct, text.wrong),
+      pick("right", text.correct, text.wrong),
+      pick("left", imgs.correct, imgs.wrong),
+      pick("right", imgs.correct, imgs.wrong),
+    );
+    setSlider(1);
+    showScreen("game");
   }
 
-  // ---------- ランキング（この端末の localStorage に保存） ----------
+  /** スポット：ヒントのある場所をマップで確認 */
+  function showSpot() {
+    if (game.dataset.mode !== "preview") return;
+    const { q, text } = state.current;
+    el.spotTitle.textContent = t("spotTitle", { n: state.run.index + 1 });
+    el.spotDesc.textContent = text.spot || "";
+    el.spotMap.src = q.map;
+    setMode("spot");
+  }
+
+  /** 「到着した！」→ 回答スタート（ここから10秒） */
+  function startAnswer() {
+    if (game.dataset.mode !== "spot") return;
+    setMode("question");
+    el.message.textContent = t("answerMsg");
+    startTimer();
+    startHold("choice", ringSets.choice, (side, now) => {
+      const used = elapsedMs(now);
+      state.timer = null;
+      judge(side, used);
+    });
+  }
+
+  /** 答え合わせ。side が null なら時間切れ */
+  function judge(side, usedMs) {
+    const r = state.run;
+    setMode("feedback");
+    lockChoices(side);
+    r.answerMs += usedMs;
+    if (side && side === state.current.correctSide) {
+      const remainSec = (C.timeLimit * 1000 - usedMs) / 1000;
+      r.correct++;
+      r.score += C.scoreCorrect + Math.round(remainSec * C.scorePerSecond);
+      showFeedback("ok", t("correct"));
+    } else {
+      r.misses++;
+      el.trolley.src = trolleySrc(r.misses);
+      showFeedback(side ? "ng" : "timeup", t(side ? "wrong" : "timeUp"));
+    }
+    r.index++;
+    later(() => (r.index >= QUESTIONS.length ? showResult() : showQuestionPreview()), C.feedbackMs);
+  }
+
+  // ---------- ランキング ----------
   function loadRanking() {
     try {
       const data = JSON.parse(localStorage.getItem(RANKING_KEY) || "[]");
       return Array.isArray(data) ? data : [];
-    } catch (err) {
-      return [];
-    }
+    } catch (err) { return []; }
   }
-
-  function saveRanking(list) {
-    try {
-      localStorage.setItem(RANKING_KEY, JSON.stringify(list));
-    } catch (err) {
-      /* プライベートモードなどで保存できない場合は無視 */
-    }
-  }
-
-  /** 今回の記録を追加して、上位だけ残す。今回の順位（ランク外なら null）を返す */
   function addRecord(record) {
     const list = loadRanking();
     list.push(record);
     list.sort((a, b) => b.score - a.score || a.date - b.date);
-    const rank = list.indexOf(record) + 1;
-    const top = list.slice(0, RANKING_SIZE);
-    saveRanking(top);
-    return { list: top, rank: rank <= RANKING_SIZE ? rank : null };
+    const top = list.slice(0, C.rankingSize);
+    try { localStorage.setItem(RANKING_KEY, JSON.stringify(top)); } catch (err) { /* 保存できなくても続行 */ }
+    return top;
   }
+  const fmt = (n) => n.toLocaleString("ja-JP");
 
-  function formatDate(ms) {
-    const d = new Date(ms);
-    const pad = (n) => String(n).padStart(2, "0");
-    return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  }
-
-  function renderRanking(list, currentDate) {
-    el.rankingList.innerHTML = "";
-    if (list.length === 0) {
-      const li = document.createElement("li");
-      li.className = "ranking-empty";
-      li.textContent = "まだ記録がありません";
-      el.rankingList.appendChild(li);
-      return;
-    }
-    list.forEach((r, i) => {
-      const li = document.createElement("li");
-      if (r.date === currentDate) li.classList.add("is-current");
-      li.innerHTML = `
-        <span class="rank-no">${i + 1}位</span>
-        <span class="rank-score">${r.score.toLocaleString()}点</span>
-        <span class="rank-correct">${r.correct}/${r.total}問</span>
-        <span class="rank-date">${formatDate(r.date)}</span>`;
-      el.rankingList.appendChild(li);
-    });
-    const current = el.rankingList.querySelector(".is-current");
-    if (current) current.scrollIntoView({ block: "nearest" });
-  }
-
+  // ---------- 結果 ----------
   function showResult() {
-    state.phase = "idle";
-    const total = state.questions.length;
-    const record = { score: state.score, correct: state.correctCount, total, date: Date.now() };
-    const { list, rank } = addRecord(record);
+    clearLater();
+    stopHold();
+    const r = state.run;
+    const total = QUESTIONS.length;
+    const record = { score: r.score, correct: r.correct, date: Date.now() };
+    const list = addRecord(record);
 
-    el.resultScore.textContent = state.score.toLocaleString();
-    el.resultCorrect.textContent = `${total}問中 ${state.correctCount}問 正解`;
-    el.resultRank.textContent = rank === 1 && list.length > 1
-      ? "🏆 自己ベスト更新！ 1位"
-      : rank ? `ランキング ${rank}位` : "ランキング圏外";
-    const messages = [
-      "まだまだこれから！マップのヒントをよく見てみよう。",
-      "まずは1問！赤レンガのことを知るチャンス！",
-      "なかなか！次はもっと正解できるかも？",
-      "いい調子！赤レンガ通まであと少し！",
-      "すばらしい！あと1問で満点だ！",
-      "全問正解！あなたは半田赤レンガ博士！",
-    ];
-    el.resultMessage.textContent = messages[Math.round((state.correctCount / total) * 5)];
+    const titleKey = r.correct === total ? "resultPerfect" : r.correct * 2 >= total ? "resultGood" : "resultTry";
+    screens.result.classList.toggle("is-good", r.correct * 2 >= total);
+    el.resultTitle.textContent = t(titleKey);
+    el.resultLine.innerHTML = t("resultLine", { n: r.correct, total });
+    el.resultTime.textContent = t("answerTime", { s: (r.answerMs / 1000).toFixed(1) });
+    el.resultAccuracy.textContent = t("accuracy", { s: Math.round((r.correct / total) * 100) });
+    el.resultScore.textContent = t("points", { s: fmt(r.score) });
+    el.resultTrolley.src = trolleySrc(r.misses);
+
+    el.rankingList.innerHTML = "";
+    for (let i = 0; i < C.rankingSize; i++) {
+      const item = list[i];
+      const li = document.createElement("li");
+      li.textContent = t("rankLine", { r: i + 1, s: fmt(item ? item.score : 0) });
+      if (item && item.date === record.date) li.classList.add("is-current");
+      el.rankingList.appendChild(li);
+    }
     showScreen("result");
-    renderRanking(list, record.date);
-    if (state.correctCount === total) sound.ok();
-  }
-
-  function goTitle() {
-    cancelAnimationFrame(state.rafId);
-    state.phase = "idle";
-    showScreen("title");
+    sound.ok();
   }
 
   // ---------- 操作 ----------
-  // タップやキー操作で選ぶ（傾きと同じく、キープ時間が経つと決定）
   function manualSelect(side) {
-    if (state.phase !== "answering") return;
-    state.manualSide = side;
-    updateLeanVisual();
+    if (state.hold) state.manualSide = side;
   }
 
-  $("btn-start").addEventListener("click", async () => {
-    // 許可ダイアログはタップ直後に呼ぶ必要があるので最初に実行
-    await requestSensorPermission();
+  $("btn-start").addEventListener("click", () => { screens.title.dataset.step = "lang"; });
+  $("btn-lang-ja").addEventListener("click", () => { setLang("ja"); screens.title.dataset.step = "next"; });
+  $("btn-lang-en").addEventListener("click", () => { setLang("en"); screens.title.dataset.step = "next"; });
+  $("btn-next").addEventListener("click", async () => {
+    const granted = await requestSensorPermission(); // iOS の許可ダイアログはタップ直後に出す必要がある
     tryLandscape();
-    startGame();
+    showRules();
+    if (!granted) openHelp(t("sensorNg"));
   });
-  $("btn-to-question").addEventListener("click", () => {
-    if (state.phase === "map") startQuestion();
-  });
-  $("btn-retry").addEventListener("click", startGame);
+  $("btn-help").addEventListener("click", () => openHelp());
+  $("btn-help-close").addEventListener("click", () => { el.help.hidden = true; });
+  $("btn-map").addEventListener("click", showSpot);
+  $("btn-arrived").addEventListener("click", startAnswer);
   $("btn-title").addEventListener("click", goTitle);
-  el.btnNext.addEventListener("click", next);
-
-  el.choiceLeft.addEventListener("click", () => manualSelect("left"));
-  el.choiceRight.addEventListener("click", () => manualSelect("right"));
-
+  $("btn-retry").addEventListener("click", showReady);
+  el.choice.left.addEventListener("click", () => manualSelect("left"));
+  el.choice.right.addEventListener("click", () => manualSelect("right"));
+  // ルール説明・本番前は画面のタップでも進める（センサーが使えない人向け）
+  screens.rules.addEventListener("click", (e) => { if (!e.target.closest("button")) manualSelect("left"); });
+  game.addEventListener("click", (e) => { if (game.dataset.mode === "ready" && !e.target.closest("button")) manualSelect("left"); });
   document.addEventListener("keydown", (e) => {
     if (e.key === "ArrowLeft") manualSelect("left");
     else if (e.key === "ArrowRight") manualSelect("right");
   });
+
+  applyLang();
 })();
