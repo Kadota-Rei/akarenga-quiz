@@ -12,10 +12,12 @@
   const DEAD_ZONE = 0.2;   // この傾き（約12°）未満はどちらも選ばない
   const FULL_TILT = 0.5;   // この傾き（約30°）でトロッコが最大まで傾く
   const SMOOTHING = 0.25;  // 傾きのなめらかさ（0〜1）
+  const MAX_OFFSET = 0.15; // 基準合わせでずらせる最大量（約9°）
   const MAX_ANGLE = 16;    // トロッコの最大の傾き（度）
   const ARC_LENGTH = 2 * Math.PI * 18;
   const RANKING_KEY = "handa-akarenga-quizrally-ranking-v2";
   const LANG_KEY = "handa-akarenga-quizrally-lang";
+  const MUTE_KEY = "handa-akarenga-quizrally-muted";
 
   // ---------- 要素 ----------
   const $ = (id) => document.getElementById(id);
@@ -53,6 +55,9 @@
     resultTrolley: $("result-trolley"),
     rankingList: $("ranking-list"),
     help: $("help"),
+    explainHead: $("explain-head"),
+    explainBody: $("explain-body"),
+    explainNext: $("btn-explain-next"),
     helpNote: $("help-note"),
   };
   const ringSets = {
@@ -73,6 +78,10 @@
   // ---------- 状態 ----------
   const state = {
     tilt: 0,
+    rawTilt: 0,
+    offset: 0,
+    hasSensor: false,
+    lastSide: null,
     manualSide: null,
     hold: null,   // { mode, rings, side, start, onDecide }
     timer: null,  // { start, total }
@@ -127,8 +136,9 @@
   function showScreen(name) {
     Object.values(screens).forEach((s) => s.classList.remove("is-active"));
     screens[name].classList.add("is-active");
+    app.dataset.screen = name;
   }
-  function setMode(mode) { game.dataset.mode = mode; }
+  function setMode(mode) { game.dataset.mode = mode; app.dataset.mode = mode; }
   function later(fn, ms) { state.timeouts.push(setTimeout(fn, ms)); }
   function clearLater() { state.timeouts.forEach(clearTimeout); state.timeouts = []; }
 
@@ -138,7 +148,11 @@
     return typeof window.orientation === "number" ? window.orientation : 0;
   }
 
-  /** deviceorientation から「画面の右側が下がった量」（-1〜1）を求める。横画面の向きにも対応 */
+  /**
+   * deviceorientation から「画面の右側が下がった量」（-1〜1）を求める。横画面の向きにも対応。
+   * sinβ・cosβsinγ は「重力の向き」を画面の座標で表した値なので、スマホを立てて持っても
+   * 角度の表し方が切り替わる瞬間に値が飛ばない。
+   */
   function onOrientation(e) {
     if (e.beta == null || e.gamma == null) return;
     const b = (e.beta * Math.PI) / 180;
@@ -150,7 +164,9 @@
     else if (angle === 180) raw = -Math.cos(b) * Math.sin(g);
     else raw = Math.cos(b) * Math.sin(g);
     if (el.invert.checked) raw = -raw;
-    state.tilt += (raw - state.tilt) * SMOOTHING;
+    state.hasSensor = true;
+    state.rawTilt += (raw - state.rawTilt) * SMOOTHING;
+    state.tilt += (raw - state.offset - state.tilt) * SMOOTHING;
     if (Math.abs(state.tilt) >= DEAD_ZONE) state.manualSide = null;
   }
 
@@ -174,11 +190,25 @@
     } catch (err) { /* 未対応のブラウザでは何もしない */ }
   }
 
+  /**
+   * 基準合わせ：ボタンをタップした瞬間の持ち方を「まっすぐ」とみなす。
+   * 傾けたままタップしても誤って選ばれないよう、ずらす量は約9°までにする。
+   */
+  function calibrate() {
+    if (!state.hasSensor) return;
+    state.offset = Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, state.rawTilt));
+    state.tilt = state.rawTilt - state.offset;
+  }
+
+  /** いま傾けている側。一度選んだ側は少し戻しても外れにくくして、ホールドが途切れないようにする */
   function currentSide() {
     if (state.manualSide) return state.manualSide;
-    if (state.tilt > DEAD_ZONE) return "right";
-    if (state.tilt < -DEAD_ZONE) return "left";
-    return null;
+    const keep = (side) => (state.lastSide === side ? DEAD_ZONE * 0.7 : DEAD_ZONE);
+    let side = null;
+    if (state.tilt > keep("right")) side = "right";
+    else if (state.tilt < -keep("left")) side = "left";
+    state.lastSide = side;
+    return side;
   }
   function currentLean() {
     if (state.manualSide) return state.manualSide === "left" ? -0.8 : 0.8;
@@ -191,32 +221,122 @@
     el.trolley.style.transform = `rotate(${(lean * MAX_ANGLE).toFixed(2)}deg)`;
   }
 
-  // ---------- 効果音 ----------
-  let audioCtx = null;
-  function beep(freqs, duration = 0.15, type = "square") {
-    try {
-      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-      let time = audioCtx.currentTime;
-      freqs.forEach((f) => {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = type;
-        osc.frequency.value = f;
-        gain.gain.setValueAtTime(0.08, time);
-        gain.gain.exponentialRampToValueAtTime(0.001, time + duration);
-        osc.connect(gain).connect(audioCtx.destination);
-        osc.start(time);
-        osc.stop(time + duration);
-        time += duration * 0.9;
-      });
-    } catch (err) { /* 音が出せない環境では無視 */ }
+  // ---------- 音（BGM・効果音） ----------
+  // Web Audio で鳴らす。スマホは最初のタップまで音が出せないので、タップされたら鳴らし始める
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  const audioCtx = AudioCtx ? new AudioCtx() : null;
+  const buffers = {};
+  // すべての音はここを通る（音を消すボタンで 0 にする）
+  const master = audioCtx ? audioCtx.createGain() : null;
+  let muted = localStorage.getItem(MUTE_KEY) === "1";
+  if (master) {
+    master.gain.value = muted ? 0 : 1;
+    master.connect(audioCtx.destination);
   }
+  function setMuted(next) {
+    muted = next;
+    try { localStorage.setItem(MUTE_KEY, muted ? "1" : "0"); } catch (err) { /* 保存できなくても続行 */ }
+    if (master) master.gain.setTargetAtTime(muted ? 0 : 1, audioCtx.currentTime, 0.05);
+    const btn = $("btn-sound");
+    btn.classList.toggle("is-muted", muted);
+    btn.setAttribute("aria-label", t(muted ? "soundOn" : "soundOff"));
+  }
+  const bgm = { name: null, source: null, gain: null };
+  let wantedBgm = null;
+
+  if (audioCtx) {
+    Object.entries(ASSETS.audio).forEach(([name, src]) => {
+      fetch(src)
+        .then((res) => res.arrayBuffer())
+        .then((data) => new Promise((ok, ng) => audioCtx.decodeAudioData(data, ok, ng)))
+        .then((buf) => {
+          buffers[name] = buf;
+          if (wantedBgm === name) playBgm(name);
+        })
+        .catch(() => { /* 読み込めない音は鳴らさない */ });
+    });
+  }
+
+  function unlockAudio() {
+    if (!audioCtx) return;
+    const startWanted = () => { if (wantedBgm && bgm.name !== wantedBgm) playBgm(wantedBgm); };
+    if (audioCtx.state === "suspended") audioCtx.resume().then(startWanted);
+    else startWanted();
+    // iOS は無音を1回鳴らすと確実に解除される
+    const s = audioCtx.createBufferSource();
+    s.buffer = audioCtx.createBuffer(1, 1, 22050);
+    s.connect(audioCtx.destination);
+    s.start(0);
+  }
+  ["pointerdown", "touchend", "keydown"].forEach((type) => document.addEventListener(type, unlockAudio, { passive: true }));
+  document.addEventListener("visibilitychange", () => {
+    if (!audioCtx) return;
+    document.hidden ? audioCtx.suspend() : audioCtx.resume();
+  });
+
+  function playSe(name, volume = C.seVolume) {
+    if (!audioCtx || !buffers[name] || audioCtx.state !== "running") return;
+    const src = audioCtx.createBufferSource();
+    const gain = audioCtx.createGain();
+    src.buffer = buffers[name];
+    gain.gain.value = volume;
+    src.connect(gain).connect(master);
+    src.start();
+  }
+
+  function stopBgm(fadeSec = 0.4) {
+    if (!bgm.source) return;
+    const { source, gain } = bgm;
+    const now = audioCtx.currentTime;
+    gain.gain.setValueAtTime(gain.gain.value, now);
+    gain.gain.linearRampToValueAtTime(0, now + fadeSec);
+    source.stop(now + fadeSec + 0.05);
+    bgm.name = bgm.source = bgm.gain = null;
+  }
+
+  /** BGM を切り替える（同じ曲なら流し続ける）。null で止める */
+  function playBgm(name) {
+    wantedBgm = name;
+    if (!audioCtx) return;
+    if (bgm.name === name && bgm.source) return;
+    stopBgm();
+    if (!name || !buffers[name] || audioCtx.state !== "running") return;
+    const source = audioCtx.createBufferSource();
+    const gain = audioCtx.createGain();
+    source.buffer = buffers[name];
+    source.loop = true;
+    gain.gain.setValueAtTime(0, audioCtx.currentTime);
+    gain.gain.linearRampToValueAtTime(C.bgmVolume, audioCtx.currentTime + 0.6);
+    source.connect(gain).connect(master);
+    source.start();
+    Object.assign(bgm, { name, source, gain });
+  }
+
+  /** 残り3秒のカウント音（短い電子音） */
+  function tick() {
+    if (!audioCtx || audioCtx.state !== "running") return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    const t0 = audioCtx.currentTime;
+    osc.type = "square";
+    osc.frequency.value = 880;
+    gain.gain.setValueAtTime(0.06, t0);
+    gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.08);
+    osc.connect(gain).connect(master);
+    osc.start(t0);
+    osc.stop(t0 + 0.08);
+  }
+
+  /** タイトル・ルール説明の画面ならタイトル用、それ以外はクイズ用のボタン音 */
+  function buttonSe() {
+    const titleScene = screens.title.classList.contains("is-active") || screens.rules.classList.contains("is-active");
+    playSe(titleScene ? "buttonTitle" : "buttonQuiz");
+  }
+
   const sound = {
-    tick: () => beep([880], 0.08),
-    decide: () => beep([660, 990], 0.08, "triangle"),
-    ok: () => beep([784, 988, 1319], 0.14, "triangle"),
-    ng: () => beep([330, 220], 0.25, "sawtooth"),
-    start: () => beep([523, 659, 784], 0.1, "triangle"),
+    tick,
+    ok: () => playSe("correct"),
+    ng: () => playSe("wrong"),
   };
 
   // ---------- ホールド（傾けてキープで決定） ----------
@@ -258,7 +378,7 @@
     if (progress >= 1) {
       h.rings[side].classList.add("is-done");
       state.hold = null;
-      sound.decide();
+      if (h.mode === "any") buttonSe();
       setTimeout(() => resetRings(h.rings), 350);
       h.onDecide(side, now);
     }
@@ -280,6 +400,11 @@
   function setSlider(p) { el.slider.style.setProperty("--p", p.toFixed(4)); }
   function startTimer() {
     state.timer = { start: performance.now(), total: C.timeLimit * 1000, lastSec: null };
+    el.slider.classList.add("is-running");
+  }
+  function stopTimer() {
+    state.timer = null;
+    el.slider.classList.remove("is-running");
   }
   function elapsedMs(now = performance.now()) {
     return state.timer ? Math.min(state.timer.total, now - state.timer.start) : 0;
@@ -294,7 +419,7 @@
       if (sec <= 3 && sec > 0) sound.tick();
     }
     if (remain <= 0) {
-      state.timer = null;
+      stopTimer();
       stopHold();
       judge(null, tm.total); // 時間切れ → 強制的に不正解
     }
@@ -348,10 +473,11 @@
   // ---------- 流れ：タイトル ----------
   function goTitle() {
     clearLater();
-    state.timer = null;
+    stopTimer();
     stopHold();
     screens.title.dataset.step = "start";
     showScreen("title");
+    playBgm("title");
   }
 
   // ---------- ルール説明 ----------
@@ -370,6 +496,7 @@
   function startPractice() {
     clearLater();
     stopHold();
+    playBgm("quiz");
     const p = PRACTICE[lang] || PRACTICE.ja;
     setMode("practice");
     resetStage();
@@ -397,6 +524,7 @@
   function showReady() {
     clearLater();
     stopHold();
+    playBgm("quiz");
     setMode("ready");
     resetStage();
     el.trolley.src = trolleySrc(0);
@@ -405,7 +533,6 @@
     later(() => {
       el.message.textContent = t("ready2", { total: QUESTIONS.length });
       startHold("any", ringSets.ready, () => {
-        sound.start();
         later(startRun, 300);
       });
     }, 2200);
@@ -458,13 +585,37 @@
   function startAnswer() {
     if (game.dataset.mode !== "spot") return;
     setMode("question");
+    zoom.box.hidden = true;
     el.message.textContent = t("answerMsg");
+    calibrate();
     startTimer();
-    startHold("choice", ringSets.choice, (side, now) => {
-      const used = elapsedMs(now);
-      state.timer = null;
-      judge(side, used);
-    });
+    startHold("choice", ringSets.choice, onAnswer);
+  }
+  function onAnswer(side, now) {
+    const used = elapsedMs(now);
+    stopTimer();
+    judge(side, used);
+  }
+
+  /** 一時停止：時間を止めてスポット（マップ）画面へ */
+  let pausedElapsed = 0;
+  function pauseQuestion() {
+    if (game.dataset.mode !== "question" || !state.timer) return;
+    pausedElapsed = elapsedMs();
+    stopTimer();
+    stopHold();
+    setTrolleyLean(0);
+    setMode("paused");
+  }
+  /** 再開：止めたところから時間を進める */
+  function resumeQuestion() {
+    if (game.dataset.mode !== "paused") return;
+    setMode("question");
+    zoom.box.hidden = true;
+    calibrate();
+    startTimer();
+    state.timer.start -= pausedElapsed;
+    startHold("choice", ringSets.choice, onAnswer);
   }
 
   /** 答え合わせ。side が null なら時間切れ */
@@ -484,8 +635,26 @@
       showFeedback(side ? "ng" : "timeup", t(side ? "wrong" : "timeUp"));
     }
     r.index++;
-    later(() => (r.index >= QUESTIONS.length ? showResult() : showQuestionPreview()), C.feedbackMs);
+    const isCorrect = Boolean(side) && side === state.current.correctSide;
+    later(() => showExplain(isCorrect), C.feedbackMs);
   }
+
+  /** 解説：正しい答えと説明を出してから、次の問題（または結果）へ */
+  function showExplain(isCorrect) {
+    const { text } = state.current;
+    const goNext = () => (state.run.index >= QUESTIONS.length ? showResult() : showQuestionPreview());
+    if (!text.explain) { goNext(); return; }
+    const answer = text.correct.replace(/\n/g, "");
+    el.explainHead.textContent = t(isCorrect ? "explainOk" : "explainNg", { a: answer });
+    el.explainHead.classList.toggle("is-ng", !isCorrect);
+    el.explainBody.textContent = text.explain;
+    el.explainNext.textContent = t(state.run.index >= QUESTIONS.length ? "seeResult" : "nextQuestion");
+    setMode("explain");
+  }
+  $("btn-explain-next").addEventListener("click", () => {
+    if (game.dataset.mode !== "explain") return;
+    state.run.index >= QUESTIONS.length ? showResult() : showQuestionPreview();
+  });
 
   // ---------- ランキング ----------
   function loadRanking() {
@@ -531,7 +700,8 @@
       el.rankingList.appendChild(li);
     }
     showScreen("result");
-    sound.ok();
+    playBgm(null);
+    playSe(r.correct * 2 >= total ? "success" : "fail");
   }
 
   // ---------- 操作 ----------
@@ -539,19 +709,64 @@
     if (state.hold) state.manualSide = side;
   }
 
+  // ---------- すべてのボタン：押したら「ピコン」と大きくなってから処理する ----------
+  const POP_MS = 220;
+  let sensorPromise = null;
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest("button");
+    if (!btn || btn.disabled) return;
+    if (btn.dataset.popped) { delete btn.dataset.popped; return; } // アニメーション後の本番のクリック
+    e.stopPropagation();
+    e.preventDefault();
+    if (btn.classList.contains("is-pop")) return; // 連打は無視
+    // iOS の許可ダイアログと全画面表示は「タップした瞬間」に呼ぶ必要があるので先に始めておく
+    if (btn.id === "btn-next") {
+      sensorPromise = requestSensorPermission();
+      tryLandscape();
+    }
+    buttonSe();
+    btn.classList.add("is-pop");
+    setTimeout(() => {
+      btn.classList.remove("is-pop");
+      btn.dataset.popped = "1";
+      btn.click();
+    }, POP_MS);
+  }, true);
+
   $("btn-start").addEventListener("click", () => { screens.title.dataset.step = "lang"; });
   $("btn-lang-ja").addEventListener("click", () => { setLang("ja"); screens.title.dataset.step = "next"; });
   $("btn-lang-en").addEventListener("click", () => { setLang("en"); screens.title.dataset.step = "next"; });
   $("btn-next").addEventListener("click", async () => {
-    const granted = await requestSensorPermission(); // iOS の許可ダイアログはタップ直後に出す必要がある
-    tryLandscape();
+    const granted = await (sensorPromise || requestSensorPermission());
+    sensorPromise = null;
     showRules();
     if (!granted) openHelp(t("sensorNg"));
   });
   $("btn-help").addEventListener("click", () => openHelp());
+  $("btn-sound").addEventListener("click", () => setMuted(!muted));
   $("btn-help-close").addEventListener("click", () => { el.help.hidden = true; });
   $("btn-map").addEventListener("click", showSpot);
   $("btn-arrived").addEventListener("click", startAnswer);
+  $("btn-pause").addEventListener("click", pauseQuestion);
+  $("btn-resume").addEventListener("click", resumeQuestion);
+
+  // マップの拡大：大きく表示して、ピンの場所が真ん中に来るようにスクロール
+  const zoom = { box: $("map-zoom"), scroll: $("map-zoom-scroll"), img: $("map-zoom-img") };
+  $("btn-spot-map").addEventListener("click", () => {
+    const { q } = state.current;
+    zoom.img.src = q.map;
+    zoom.box.hidden = false;
+    const center = () => {
+      const pin = q.pin || { x: 50, y: 50 };
+      zoom.scroll.scrollTop = zoom.img.offsetTop + (zoom.img.offsetHeight * pin.y) / 100 - zoom.scroll.clientHeight / 2;
+      zoom.scroll.scrollLeft = 0;
+    };
+    zoom.img.complete ? center() : (zoom.img.onload = center);
+  });
+  $("btn-zoom-close").addEventListener("click", () => { zoom.box.hidden = true; });
+  $("btn-quit").addEventListener("click", () => {
+    if (game.dataset.mode === "paused" && window.confirm(t("quitConfirm"))) goTitle();
+  });
   $("btn-title").addEventListener("click", goTitle);
   $("btn-retry").addEventListener("click", showReady);
   el.choice.left.addEventListener("click", () => manualSelect("left"));
@@ -564,5 +779,12 @@
     else if (e.key === "ArrowRight") manualSelect("right");
   });
 
+  // ホーム画面から全画面で開いているか
+  if (window.matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches || navigator.standalone) {
+    document.documentElement.classList.add("is-standalone");
+  }
   applyLang();
+  setMuted(muted);
+  app.dataset.screen = "title";
+  playBgm("title"); // 最初のタップで鳴り始める
 })();

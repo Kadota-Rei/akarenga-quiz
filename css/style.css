@@ -74,21 +74,24 @@ img { display: block; -webkit-user-drag: none; }
   background: rgba(255, 255, 255, 0.08);
   transition: transform 0.1s;
 }
-.draw-btn:active { transform: scale(0.95); }
-/* 画像のボタンが置かれたら差し替え */
+/* 画像のボタン（置いてあるときだけ差し替え） */
 .has-btn-start .btn-start,
 .has-btn-next .btn-next,
 .has-btn-english .btn-english,
 .has-btn-japanese .btn-japanese {
+  min-width: 0;
+  padding: 0;
   border: none;
+  border-radius: 0;
   color: transparent;
   background: center / contain no-repeat;
 }
-.lang-ja.has-btn-start .btn-start { background-image: url("../images/ui/btn-start.png"); }
-.lang-ja.has-btn-next .btn-next { background-image: url("../images/ui/btn-next.png"); }
-.lang-en .btn-start, .lang-en .btn-next { color: #fff !important; background-image: none !important; border: 3px solid #fff !important; }
-.has-btn-english .btn-english { background-image: url("../images/ui/btn-english.png"); }
-.has-btn-japanese .btn-japanese { background-image: url("../images/ui/btn-japanese.png"); }
+.has-btn-start .btn-start { width: 214px; height: 89px; background-image: url("../images/ui/btn-start.png"); }
+.has-btn-next .btn-next { width: 214px; height: 75px; background-image: url("../images/ui/btn-next.png"); }
+.has-btn-start-en.lang-en .btn-start { width: 214px; height: 74px; background-image: url("../images/ui/btn-start-en.png"); }
+.has-btn-next-en.lang-en .btn-next { width: 214px; height: 74px; background-image: url("../images/ui/btn-next-en.png"); }
+.has-btn-english .btn-english { width: 216px; height: 80px; background-image: url("../images/ui/btn-english.png"); }
+.has-btn-japanese .btn-japanese { width: 210px; height: 80px; background-image: url("../images/ui/btn-japanese.png"); }
 
 .green-btn {
   position: absolute;
@@ -107,6 +110,27 @@ img { display: block; -webkit-user-drag: none; }
   border-radius: 2px;
 }
 .navy-btn:active { filter: brightness(1.4); }
+
+/* ---------- 共通：押したときの「ピコン」 ---------- */
+button.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); z-index: 3; }
+@keyframes pop {
+  0%   { transform: scale(1); }
+  55%  { transform: scale(1.16); }
+  100% { transform: scale(1.06); }
+}
+
+/* ---------- 共通：PC でカーソルを合わせたときに少し大きくする ----------
+   マウスのある端末だけ（スマホのタップでは大きくならない）。
+   scale を使うので、ボタンの位置合わせの transform や「ピコン」とぶつからない */
+@media (hover: hover) and (pointer: fine) {
+  button { transition: scale 0.15s ease-out, filter 0.15s; }
+  button:hover:not(:disabled) { scale: 1.08; cursor: pointer; }
+  .spot-map:hover { scale: 1.02; }          /* マップは大きいので控えめに */
+  .choice-sign:hover { scale: 1.04; }       /* 選択肢の看板も控えめに */
+  .zoom-hint:hover { scale: 1; }
+  .draw-btn { transition: transform 0.1s, scale 0.15s ease-out; }
+  .choice-sign { transition: filter 0.15s, opacity 0.2s, scale 0.15s ease-out; }
+}
 
 /* ---------- 共通：ホールドの円 ---------- */
 .hold-ring {
@@ -132,8 +156,8 @@ img { display: block; -webkit-user-drag: none; }
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 844 390' preserveAspectRatio='none'%3E%3Cg fill='none' stroke='%23fff' stroke-width='3' stroke-linejoin='round'%3E%3Cpath d='M-5 6h110v58H-5'/%3E%3Cpath d='M30 70h170v66H8'/%3E%3Cpath d='M-5 140h100v62H-5'/%3E%3Cpath d='M848 186H700v74h148'/%3E%3Cpath d='M680 266v70h170'/%3E%3Cpath d='M720 340v55'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat,
     var(--orange);
 }
-.has-title-bg .screen-title { background: url("../images/ui/title-bg.png") center / cover no-repeat, var(--orange); }
-.has-title-bg.lang-ja .title-heading { visibility: hidden; }
+.has-title-bg .screen-title { background: url("../images/ui/title-bg.jpg") center / cover no-repeat, var(--orange); }
+.has-title-bg .title-heading { visibility: hidden; } /* 背景画像にタイトル文字が入っている */
 .title-heading {
   position: absolute;
   left: 0; right: 0; top: 42px;
@@ -156,11 +180,14 @@ img { display: block; -webkit-user-drag: none; }
   align-items: center;
   gap: 14px;
 }
-.title-buttons.step-lang { flex-direction: row; justify-content: center; gap: 200px; }
+.title-buttons.step-lang { flex-direction: row; justify-content: center; gap: 170px; }
 .screen-title[data-step="start"] .step-start,
 .screen-title[data-step="lang"] .step-lang,
 .screen-title[data-step="next"] .step-next { display: flex; }
 .invert { color: #fff; font-size: 12px; display: flex; align-items: center; gap: 4px; opacity: 0.9; }
+/* ホーム画面に追加のすすめ（ホーム画面から開いたときは出さない） */
+.a2hs { color: #fff; font-size: 11px; line-height: 1.5; text-align: center; opacity: 0.85; white-space: pre-line; }
+.is-standalone .a2hs { display: none; }
 
 /* =========================================================
    ルール説明
@@ -178,7 +205,7 @@ img { display: block; -webkit-user-drag: none; }
 .rules-image .hold-ring[data-ring="right"] { left: calc(100% + 2px); top: 60%; }
 .btn-help { position: absolute; right: 22px; top: 20px; width: 62px; height: 62px; }
 .btn-help img { width: 100%; height: 100%; }
-.btn-help:active { transform: scale(0.92); }
+
 .rules-message { left: 218px; top: 290px; width: 408px; height: 92px; font-size: 13px; line-height: 2; }
 
 /* =========================================================
@@ -189,27 +216,49 @@ img { display: block; -webkit-user-drag: none; }
 .screen-game.is-ng { background: var(--ng-bg); }
 
 /* 時間スライダー（右端から左へ減っていく） */
-.slider { position: absolute; left: 296px; top: 7px; width: 254px; height: 14px; }
+.slider {
+  /* バーは右端（10秒）から左端（0秒）まで動く。
+     小さいトロッコはバーの先端の上を走るが、端ではバーの枠からはみ出さないところで止まる */
+  --marker-w: 28px;
+  position: absolute; left: 296px; top: 12px; width: 254px; height: 10px;
+}
+/* 見本のデザイン：外側に白い線・こげ茶の線、残り時間は明るい色、過ぎた時間は茶色 */
 .slider-bg {
-  position: absolute; inset: 2px 0;
-  background: var(--cream);
-  border: 2px solid #8a5a35;
-  border-radius: 2px;
+  position: absolute; inset: 0;
+  background: #b0602a;
+  border: 2px solid #5a3416;
+  box-shadow: 0 0 0 2px #fff;
 }
 .slider-fill {
-  position: absolute; inset: 5px 3px;
-  background: #e2c49a;
-  transform-origin: left center;
-  transform: scaleX(var(--p));
+  position: absolute; left: 2px; top: 2px; bottom: 2px;
+  width: calc(var(--p) * (100% - 4px));
+  background: #f9d9ab;
 }
-.has-slider-bg .slider-bg { border: none; background: url("../images/ui/slider-bg.png") center / 100% 100% no-repeat; }
-.has-slider-fill .slider-fill { inset: 2px 0; background: url("../images/ui/slider-fill.png") left center / 254px 100% no-repeat; transform: none; clip-path: inset(0 calc((1 - var(--p)) * 100%) 0 0); }
+.has-slider-bg .slider-bg { border: none; box-shadow: none; background: url("../images/ui/slider-bg.png") center / 100% 100% no-repeat; }
+.has-slider-fill .slider-fill { left: 0; top: 2px; bottom: 2px; width: calc(var(--p) * 100%); background: url("../images/ui/slider-fill.png") left center / 254px 100% no-repeat; }
 .slider-marker {
   position: absolute;
-  top: -8px;
-  left: calc(var(--p) * 100%);
-  width: 34px;
-  transform: translateX(-80%);
+  top: -8px;            /* 車輪がバーの下側の線の上を走る */
+  left: clamp(0px, calc(var(--p) * 100% - var(--marker-w) / 2), calc(100% - var(--marker-w)));
+  width: var(--marker-w);
+  transform-origin: 22% 100%;
+}
+/* 時間が進んでいる間は「ルンルン♪」とリズムよく揺れる。
+   ・toko：左右の車輪を交互に軸にして、ゆらーん、ゆらーんと滑らかに傾く（止まらずに続ける）
+   ・hop ：傾ききったところで、ちょこんと小さく弾む（スキップしているような感じ）
+   跳ねても画面の上にはみ出さない大きさにしている */
+.slider.is-running .slider-marker { animation: toko 0.9s infinite, hop 0.45s ease-in-out infinite; }
+@keyframes toko {
+  0%   { transform-origin: 22% 100%; transform: rotate(0deg);  animation-timing-function: cubic-bezier(.35, 0, .65, 1); }
+  25%  { transform-origin: 22% 100%; transform: rotate(-5deg); animation-timing-function: cubic-bezier(.35, 0, .65, 1); }
+  50%  { transform-origin: 22% 100%; transform: rotate(0deg); }
+  50.01% { transform-origin: 78% 100%; transform: rotate(0deg); animation-timing-function: cubic-bezier(.35, 0, .65, 1); }
+  75%  { transform-origin: 78% 100%; transform: rotate(5deg);  animation-timing-function: cubic-bezier(.35, 0, .65, 1); }
+  100% { transform-origin: 78% 100%; transform: rotate(0deg); }
+}
+@keyframes hop {
+  0%, 100% { translate: 0 0; }
+  50%      { translate: 0 -1.5px; }
 }
 
 /* 左上の「第 n / 5 問」看板 */
@@ -217,7 +266,7 @@ img { display: block; -webkit-user-drag: none; }
 .count-bar { position: absolute; left: 0; top: 4px; width: 108px; height: 8px; border-radius: 0 6px 6px 0; background: #1d1d1d; }
 .count-sign img { position: absolute; left: 10px; top: -28px; width: 90px; clip-path: inset(32px 0 0 0); }
 .count-text {
-  position: absolute; left: 14px; top: 16px; width: 82px; height: 44px;
+  position: absolute; left: 14px; top: 23px; width: 82px; height: 44px;
   display: flex; align-items: center; justify-content: center; text-align: center;
   color: #fff; font-size: 11.5px; line-height: 1.35; letter-spacing: 0.04em;
   text-shadow: 0 1px 1px rgba(0, 0, 0, 0.4);
@@ -252,8 +301,14 @@ img { display: block; -webkit-user-drag: none; }
 
 /* 選択肢の絵の看板（下の角に斜めに立つ） */
 .pic-sign { position: absolute; top: 202px; width: 170px; display: none; pointer-events: none; }
-.side-left .pic-sign { left: -4px; transform: rotate(-11deg); }
-.side-right .pic-sign { right: -4px; transform: rotate(11deg); }
+.side-left .pic-sign { left: 38px; --tilt: -11deg; }
+.side-right .pic-sign { right: 38px; --tilt: 11deg; animation-duration: 3.1s; animation-delay: -1.3s; }
+/* 地面に刺さった根元を軸に、ゆらゆら揺れる */
+.pic-sign { transform-origin: 50% 100%; transform: rotate(var(--tilt)); animation: sign-sway 2.6s ease-in-out infinite; }
+@keyframes sign-sway {
+  0%, 100% { transform: rotate(calc(var(--tilt) - 2.2deg)); }
+  50%      { transform: rotate(calc(var(--tilt) + 2.2deg)); }
+}
 .screen-game.has-pics .pic-sign { display: block; }
 .pic-board { width: 100%; }
 .pic-image { position: absolute; left: 20%; top: 15%; width: 60%; height: 33%; object-fit: contain; }
@@ -261,15 +316,22 @@ img { display: block; -webkit-user-drag: none; }
 /* トロッコ（傾けた側の車輪を軸に傾く） */
 .trolley-wrap { position: absolute; left: 314px; top: 106px; width: 216px; height: 200px; }
 .trolley { position: absolute; left: 0; bottom: 0; width: 100%; transform-origin: 50% 100%; will-change: transform; }
+/* ゆっくり走っているように、いつも小さくガタゴト揺れる（傾きの transform とは別の translate / rotate で重ねる） */
+.trolley { animation: gatagoto 0.62s linear infinite; }
+@keyframes gatagoto {
+  0%   { translate: 0 0;       rotate: 0deg; }
+  18%  { translate: 0 -1.8px;  rotate: -0.6deg; }
+  28%  { translate: 0 0.3px;   rotate: 0deg; }
+  52%  { translate: 0 -0.9px;  rotate: 0.5deg; }
+  62%  { translate: 0 0.2px;   rotate: 0deg; }
+  80%  { translate: 0 -1.3px;  rotate: -0.3deg; }
+  100% { translate: 0 0;       rotate: 0deg; }
+}
 .judge-mark { position: absolute; left: 50%; top: 52%; width: 130px; height: 130px; transform: translate(-50%, -50%) scale(0.4); opacity: 0; transition: transform 0.25s cubic-bezier(.3,1.6,.5,1), opacity 0.15s; }
 .judge-mark.is-ok, .judge-mark.is-ng { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-.judge-mark.is-ok { border: 18px solid #e8131a; border-radius: 50%; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25), inset 0 2px 4px rgba(0, 0, 0, 0.25); }
-.judge-mark.is-ng::before, .judge-mark.is-ng::after {
-  content: ""; position: absolute; left: -10%; top: 50%; width: 120%; height: 22px; margin-top: -11px;
-  background: #e8131a; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
-}
-.judge-mark.is-ng::before { transform: rotate(45deg); }
-.judge-mark.is-ng::after { transform: rotate(-45deg); }
+.judge-mark { width: 150px; height: 150px; background: center / contain no-repeat; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.3)); }
+.judge-mark.is-ok { background-image: url("../images/ui/mark-ok.png"); }
+.judge-mark.is-ng { background-image: url("../images/ui/mark-ng.png"); }
 
 /* 下の文字の枠 */
 .screen-game .message { left: 224px; top: 312px; width: 396px; height: 72px; font-size: 13px; line-height: 1.8; }
@@ -289,14 +351,93 @@ img { display: block; -webkit-user-drag: none; }
 .screen-game[data-mode="preview"] .message,
 .screen-game[data-mode="spot"] .message { display: none; }
 
+/* 「マップを確認してみよう！」を最初に押してほしいので、ほかを暗くしてボタンを光らせ、揺らす */
+.screen-game[data-mode="preview"]::after {
+  content: ""; position: absolute; inset: 0; z-index: 4; pointer-events: none;
+  background: rgba(30, 15, 0, 0.42);
+  animation: dim-in 0.3s ease-out;
+}
+@keyframes dim-in { from { opacity: 0; } to { opacity: 1; } }
+.screen-game[data-mode="preview"] .btn-map {
+  z-index: 6;
+  border-radius: 4px;
+  animation: map-wiggle 1.5s ease-in-out infinite, map-glow 1.5s ease-in-out infinite;
+}
+.screen-game[data-mode="preview"] .btn-map.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); }
+@keyframes map-wiggle {
+  0%, 55%, 100% { transform: scale(1) rotate(0deg); }
+  12% { transform: scale(1.08) rotate(-3deg); }
+  24% { transform: scale(1.12) rotate(3deg); }
+  36% { transform: scale(1.08) rotate(-2deg); }
+  46% { transform: scale(1.03) rotate(1deg); }
+}
+@keyframes map-glow {
+  0%, 100% { box-shadow: 0 0 6px 2px rgba(255, 255, 200, 0.55), 0 2px 0 rgba(0, 0, 0, 0.15); }
+  25%      { box-shadow: 0 0 22px 8px rgba(255, 255, 190, 0.95), 0 2px 0 rgba(0, 0, 0, 0.15); }
+}
+
+/* マップのタップ拡大 */
+.zoom-hint {
+  position: absolute; right: 8px; bottom: 8px;
+  padding: 3px 10px; border-radius: 12px;
+  background: rgba(90, 52, 22, 0.85); color: #fff; font-size: 11px; letter-spacing: 0.06em;
+}
+.zoom-hint::before { content: "🔍 "; }
+.map-zoom { position: absolute; inset: 0; z-index: 8; background: rgba(255, 250, 242, 0.96); }
+.map-zoom-scroll { position: absolute; inset: 0; overflow: auto; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; }
+.map-zoom-scroll img { display: block; width: 740px; margin: 12px auto; background: #fff; border: 3px solid #b2452f; border-radius: 4px; }
+.btn-zoom-close { left: 14px; top: 10px; width: 96px; height: 34px; font-size: 14px; border-radius: 17px; z-index: 2; }
+
+/* 答えのあとの解説 */
+.explain { position: absolute; inset: 0; z-index: 7; display: none; align-items: center; justify-content: center; background: rgba(40, 20, 0, 0.35); }
+.screen-game[data-mode="explain"] .explain { display: flex; animation: dim-in 0.25s ease-out; }
+.explain-panel {
+  width: 600px; height: 300px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  padding: 34px 60px;
+  background: url("../images/ui/panel.png") center / 100% 100% no-repeat;
+  animation: explain-in 0.3s cubic-bezier(.3, 1.5, .5, 1);
+}
+@keyframes explain-in { from { transform: scale(0.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.explain-head { font-size: 20px; font-weight: bold; letter-spacing: 0.06em; color: #e8131a; }
+.explain-head.is-ng { color: var(--brick); }
+.explain-body { font-size: 14px; line-height: 1.85; color: #3a2510; text-align: left; }
+.btn-explain-next { position: static; width: 170px; height: 38px; margin-top: 4px; flex: none; }
+
 /* スポット（マップ確認） */
-.spot { position: absolute; inset: 0; display: none; background: rgba(238, 178, 128, 0.88); z-index: 5; }
-.screen-game[data-mode="spot"] .spot { display: block; }
-.spot-text { position: absolute; left: 10px; top: 24px; width: 560px; text-align: center; font-size: 22px; line-height: 1.6; letter-spacing: 0.06em; color: #3a2510; }
+.spot {
+  position: absolute; inset: 0; display: none; z-index: 5;
+  /* 白っぽい半透明＋少しぼかして、手前（マップ・文字・ボタン）と奥（クイズ画面）を区別 */
+  background: rgba(255, 250, 242, 0.74);
+  -webkit-backdrop-filter: blur(2.5px) saturate(0.7);
+  backdrop-filter: blur(2.5px) saturate(0.7);
+}
+.screen-game[data-mode="spot"] .spot,
+.screen-game[data-mode="paused"] .spot { display: block; }
+/* 一時停止中：スポット画面に「再開する」ボタン */
+.spot-paused { display: none; font-size: 14px; letter-spacing: 0.2em; color: #b2452f; }
+.btn-resume { display: none; left: 129px; top: 270px; width: 210px; height: 58px; font-size: 20px; border-radius: 4px; box-shadow: 0 4px 12px rgba(40, 120, 40, 0.35); }
+.btn-quit { display: none; left: 154px; top: 346px; width: 160px; height: 32px; font-size: 13px; }
+.screen-game[data-mode="paused"] .spot-paused,
+.screen-game[data-mode="paused"] .btn-resume,
+.screen-game[data-mode="paused"] .btn-quit { display: block; }
+.screen-game[data-mode="paused"] .btn-arrived { display: none; }
+
+/* 一時停止ボタン（右上・回答中だけ） */
+.btn-pause {
+  position: absolute; right: 62px; top: 10px; z-index: 6;   /* 音のボタン（右端）の左どなり */
+  width: 40px; height: 40px; border-radius: 50%;
+  display: none; align-items: center; justify-content: center; gap: 6px;
+  background: #7a4520; border: 3px solid var(--cream);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+}
+.btn-pause span { width: 5px; height: 16px; border-radius: 2px; background: var(--cream); }
+.screen-game[data-mode="question"] .btn-pause { display: flex; }
+.spot-text { position: absolute; left: 24px; top: 34px; width: 420px; text-align: center; font-size: 20px; line-height: 1.6; letter-spacing: 0.06em; color: #3a2510; }
 .spot-desc { white-space: pre-line; }
-.btn-arrived { left: 170px; top: 278px; width: 210px; height: 58px; font-size: 22px; }
-.spot-map { position: absolute; right: 30px; top: 14px; width: 220px; height: 364px; display: flex; align-items: center; justify-content: center; }
-.spot-map img { max-width: 100%; max-height: 100%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
+.btn-arrived { left: 129px; top: 280px; width: 210px; height: 58px; font-size: 22px; border-radius: 4px; box-shadow: 0 4px 12px rgba(40, 120, 40, 0.35); }
+.spot-map { position: absolute; left: 462px; top: 8px; width: 300px; height: 374px; display: flex; align-items: center; justify-content: center; }
+.spot-map img { max-width: 100%; max-height: 100%; background: #fff; border: 3px solid #b2452f; border-radius: 4px; box-shadow: 0 4px 14px rgba(90, 52, 22, 0.35); }
 
 /* =========================================================
    結果
@@ -322,6 +463,23 @@ img { display: block; -webkit-user-drag: none; }
 .result-trolley { position: absolute; left: 50%; bottom: 0; width: 210px; transform: translateX(-50%); }
 .btn-title { left: 222px; top: 344px; width: 152px; height: 36px; }
 .btn-retry { left: 468px; top: 344px; width: 152px; height: 36px; }
+
+/* ---------- 音のオン/オフ ---------- */
+.btn-sound {
+  position: absolute; right: 14px; top: 10px; z-index: 30;
+  width: 40px; height: 40px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: #7a4520; border: 3px solid var(--cream);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+}
+.btn-sound svg { width: 24px; height: 24px; }
+.btn-sound .sp { fill: var(--cream); }
+.btn-sound .wave, .btn-sound .cross { fill: none; stroke: var(--cream); stroke-width: 2; stroke-linecap: round; }
+.btn-sound .cross { display: none; }
+.btn-sound.is-muted { background: #8f8578; }
+.btn-sound.is-muted .wave { display: none; }
+.btn-sound.is-muted .cross { display: block; }
+.app[data-screen="rules"] .btn-sound { top: 92px; right: 33px; }
 
 /* =========================================================
    困ったとき

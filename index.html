@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#f8a93c">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="赤レンガクイズ">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="images/icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="images/icons/icon-192.png">
   <meta name="description" content="スマホを傾けて答える！半田赤レンガ建物のクイズラリー">
   <title>半田赤レンガ クイズラリー</title>
   <link rel="stylesheet" href="css/style.css">
@@ -32,12 +38,13 @@
       <div class="title-buttons step-next">
         <button id="btn-next" class="draw-btn btn-next" type="button" data-text="next"></button>
         <label class="invert"><input id="chk-invert" type="checkbox"> <span data-text="invert"></span></label>
+        <p class="a2hs" data-text="a2hs"></p>
       </div>
     </section>
 
     <!-- ===== ルール説明 ===== -->
     <section id="screen-rules" class="screen screen-rules">
-      <img class="rules-trolley" src="images/trolley/trolley-3.png" alt="">
+      <img class="rules-trolley" src="images/trolley/trolley-5.png" alt="">
       <div class="rules-image">
         <img id="rules-image" src="images/rules/rules-ja.jpg" alt="">
         <div class="hold-ring" data-ring="left"><svg viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-arc" cx="22" cy="22" r="18"/></svg></div>
@@ -75,7 +82,7 @@
 
       <!-- トロッコ -->
       <div class="trolley-wrap">
-        <img id="trolley" class="trolley" src="images/trolley/trolley-3.png" alt="トロッコ">
+        <img id="trolley" class="trolley" src="images/trolley/trolley-5.png" alt="トロッコ">
         <div id="judge-mark" class="judge-mark" aria-hidden="true"></div>
       </div>
 
@@ -94,14 +101,35 @@
       <div class="hold-ring ready-ring" data-ring="any"><svg viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-arc" cx="22" cy="22" r="18"/></svg></div>
       <button id="btn-map" class="green-btn btn-map" type="button" data-text="mapButton"></button>
 
-      <!-- スポット（マップ確認） -->
+      <!-- 一時停止ボタン（回答中だけ表示） -->
+      <button id="btn-pause" class="btn-pause" type="button" data-label="pause"><span></span><span></span></button>
+
+      <!-- マップの拡大表示 -->
+      <div id="map-zoom" class="map-zoom" hidden>
+        <div id="map-zoom-scroll" class="map-zoom-scroll"><img id="map-zoom-img" alt=""></div>
+        <button id="btn-zoom-close" class="navy-btn btn-zoom-close" type="button" data-text="close"></button>
+      </div>
+
+      <!-- 答えのあとの解説 -->
+      <div id="explain" class="explain">
+        <div class="explain-panel">
+          <p id="explain-head" class="explain-head"></p>
+          <p id="explain-body" class="explain-body"></p>
+          <button id="btn-explain-next" class="navy-btn btn-explain-next" type="button"></button>
+        </div>
+      </div>
+
+      <!-- スポット（マップ確認） / 一時停止中 -->
       <div id="spot" class="spot">
         <div class="spot-text">
+          <p class="spot-paused" data-text="paused"></p>
           <p id="spot-title" class="spot-title"></p>
           <p id="spot-desc" class="spot-desc"></p>
         </div>
         <button id="btn-arrived" class="green-btn btn-arrived" type="button" data-text="arrived"></button>
-        <div class="spot-map"><img id="spot-map" alt=""></div>
+        <button id="btn-resume" class="green-btn btn-resume" type="button" data-text="resume"></button>
+        <button id="btn-quit" class="navy-btn btn-quit" type="button" data-text="quit"></button>
+        <button id="btn-spot-map" class="spot-map" type="button"><img id="spot-map" alt=""><span class="zoom-hint" data-text="zoomHint"></span></button>
       </div>
     </section>
 
@@ -115,7 +143,7 @@
         <p data-text="finalScore"></p>
         <p id="result-score"></p>
       </div>
-      <img id="result-trolley" class="result-trolley" src="images/trolley/trolley-3.png" alt="">
+      <img id="result-trolley" class="result-trolley" src="images/trolley/trolley-5.png" alt="">
       <div class="result-card result-ranking">
         <p data-text="ranking"></p>
         <ol id="ranking-list" class="ranking-list"></ol>
@@ -123,6 +151,15 @@
       <button id="btn-title" class="navy-btn btn-title" type="button" data-text="btnTitle"></button>
       <button id="btn-retry" class="navy-btn btn-retry" type="button" data-text="btnRetry"></button>
     </section>
+
+    <!-- 音のオン/オフ（どの画面でも右上） -->
+    <button id="btn-sound" class="btn-sound" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path class="sp" d="M4 9h4l5-4v14l-5-4H4z"/>
+        <path class="wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/>
+        <path class="cross" d="M16.5 9.5l5 5M21.5 9.5l-5 5"/>
+      </svg>
+    </button>
 
     <!-- ===== 困ったとき（センサーの許可を取り消してしまったとき） ===== -->
     <div id="help" class="overlay help" hidden>
@@ -138,5 +175,11 @@
   <script src="js/texts.js"></script>
   <script src="js/quiz-data.js"></script>
   <script src="js/main.js"></script>
+  <script>
+    // オフライン用の保存（https か localhost のときだけ動く）
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+    }
+  </script>
 </body>
 </html>
