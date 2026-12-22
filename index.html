@@ -175,11 +175,5 @@
   <script src="js/texts.js"></script>
   <script src="js/quiz-data.js"></script>
   <script src="js/main.js"></script>
-  <script>
-    // オフライン用の保存（https か localhost のときだけ動く）
-    if ("serviceWorker" in navigator) {
-      window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
-    }
-  </script>
 </body>
 </html>

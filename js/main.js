@@ -12,6 +12,7 @@
   const DEAD_ZONE = 0.2;   // この傾き（約12°）未満はどちらも選ばない
   const FULL_TILT = 0.5;   // この傾き（約30°）でトロッコが最大まで傾く
   const SMOOTHING = 0.25;  // 傾きのなめらかさ（0〜1）
+  const SE_WAIT_MS = 600;  // 効果音がすぐ鳴らせないとき、これ以上遅れるなら鳴らさない
   const MAX_OFFSET = 0.15; // 基準合わせでずらせる最大量（約9°）
   const MAX_ANGLE = 16;    // トロッコの最大の傾き（度）
   const ARC_LENGTH = 2 * Math.PI * 18;
@@ -128,9 +129,12 @@
     img.onload = () => root.classList.add(`has-${key}`);
     img.src = src;
   });
-  [...ASSETS.trolley, ...QUESTIONS.flatMap((q) => [q.map, q.images && q.images.correct, q.images && q.images.wrong])]
-    .filter(Boolean)
-    .forEach((src) => { new Image().src = src; });
+  // クイズ用の画像は、タイトルの音を読み終えてから先読みする（タイトルの音を待たせないため）
+  function preloadQuizImages() {
+    [...ASSETS.trolley, ...QUESTIONS.flatMap((q) => [q.map, q.images && q.images.correct, q.images && q.images.wrong])]
+      .filter(Boolean)
+      .forEach((src) => { new Image().src = src; });
+  }
 
   // ---------- 画面切り替え・タイマー類 ----------
   function showScreen(name) {
@@ -244,38 +248,70 @@
   const bgm = { name: null, source: null, gain: null };
   let wantedBgm = null;
 
-  if (audioCtx) {
-    Object.entries(ASSETS.audio).forEach(([name, src]) => {
-      fetch(src)
-        .then((res) => res.arrayBuffer())
-        .then((data) => new Promise((ok, ng) => audioCtx.decodeAudioData(data, ok, ng)))
-        .then((buf) => {
-          buffers[name] = buf;
-          if (wantedBgm === name) playBgm(name);
-        })
-        .catch(() => { /* 読み込めない音は鳴らさない */ });
-    });
+  let pendingSe = null; // まだ鳴らせなかった効果音（鳴らせるようになったらすぐ鳴らす）
+
+  function loadSound(name) {
+    if (!audioCtx) return Promise.resolve();
+    return fetch(ASSETS.audio[name])
+      .then((res) => res.arrayBuffer())
+      .then((data) => new Promise((ok, ng) => audioCtx.decodeAudioData(data, ok, ng)))
+      .then((buf) => { buffers[name] = buf; playWaiting(); })
+      .catch(() => { /* 読み込めない音は鳴らさない */ });
+  }
+
+  /** 読み込みと音の許可がそろったら、待っている BGM・効果音を鳴らす */
+  function playWaiting() {
+    if (!audioCtx || audioCtx.state !== "running") return;
+    if (wantedBgm && bgm.name !== wantedBgm) playBgm(wantedBgm);
+    if (pendingSe && buffers[pendingSe.name]) {
+      const { name, volume, at } = pendingSe;
+      pendingSe = null;
+      if (performance.now() - at < SE_WAIT_MS) playSe(name, volume);
+    }
+  }
+
+  // 読み込みの順番：タイトルのボタン音 → タイトルの BGM → 残りの音・画像 → オフライン用の保存
+  // （一度に全部読むと、電波が遅いときにタイトルの音が間に合わない）
+  function loadAssetsInOrder() {
+    loadSound("buttonTitle")
+      .then(() => loadSound("title"))
+      .then(() => {
+        preloadQuizImages();
+        const rest = Object.keys(ASSETS.audio).filter((n) => n !== "buttonTitle" && n !== "title" && n !== "quiz");
+        return Promise.all(rest.map(loadSound)).then(() => loadSound("quiz"));
+      })
+      .then(() => {
+        // https か localhost のときだけ動く
+        if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+      });
   }
 
   function unlockAudio() {
     if (!audioCtx) return;
-    const startWanted = () => { if (wantedBgm && bgm.name !== wantedBgm) playBgm(wantedBgm); };
-    if (audioCtx.state === "suspended") audioCtx.resume().then(startWanted);
-    else startWanted();
-    // iOS は無音を1回鳴らすと確実に解除される
+    if (audioCtx.state === "running") { playWaiting(); return; }
+    // iOS は無音を1回鳴らすと確実に解除される。電話などで中断された状態（interrupted）からも再開する
+    audioCtx.resume().then(playWaiting).catch(() => {});
     const s = audioCtx.createBufferSource();
     s.buffer = audioCtx.createBuffer(1, 1, 22050);
     s.connect(audioCtx.destination);
     s.start(0);
   }
-  ["pointerdown", "touchend", "keydown"].forEach((type) => document.addEventListener(type, unlockAudio, { passive: true }));
+  // どの操作で音が許可されるかはブラウザによって違うので、ひと通り見る（ボタンの処理より先に動くよう capture で登録）
+  ["pointerdown", "pointerup", "touchend", "click", "keydown"].forEach((type) =>
+    window.addEventListener(type, unlockAudio, { passive: true, capture: true }));
+  if (audioCtx) audioCtx.addEventListener("statechange", playWaiting);
   document.addEventListener("visibilitychange", () => {
     if (!audioCtx) return;
-    document.hidden ? audioCtx.suspend() : audioCtx.resume();
+    if (document.hidden) audioCtx.suspend().catch(() => {});
+    else audioCtx.resume().then(playWaiting).catch(() => {});
   });
 
   function playSe(name, volume = C.seVolume) {
-    if (!audioCtx || !buffers[name] || audioCtx.state !== "running") return;
+    if (!audioCtx) return;
+    if (!buffers[name] || audioCtx.state !== "running") {
+      pendingSe = { name, volume, at: performance.now() };
+      return;
+    }
     const src = audioCtx.createBufferSource();
     const gain = audioCtx.createGain();
     src.buffer = buffers[name];
@@ -330,7 +366,9 @@
   /** タイトル・ルール説明の画面ならタイトル用、それ以外はクイズ用のボタン音 */
   function buttonSe() {
     const titleScene = screens.title.classList.contains("is-active") || screens.rules.classList.contains("is-active");
-    playSe(titleScene ? "buttonTitle" : "buttonQuiz");
+    // タイトル用の音は元の録音が小さいので、クイズ用と同じくらいの大きさにそろえる
+    if (titleScene) playSe("buttonTitle", C.seVolume * C.titleSeBoost);
+    else playSe("buttonQuiz");
   }
 
   const sound = {
@@ -787,4 +825,5 @@
   setMuted(muted);
   app.dataset.screen = "title";
   playBgm("title"); // 最初のタップで鳴り始める
+  loadAssetsInOrder();
 })();

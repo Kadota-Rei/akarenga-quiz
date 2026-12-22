@@ -10,6 +10,7 @@ const GAME_CONFIG = {
   rankingSize: 3,      // ランキングに表示する件数
   bgmVolume: 0.35,     // BGM の音量（0〜1）
   seVolume: 0.9,       // 効果音の音量（0〜1）
+  titleSeBoost: 1.7,   // タイトルのボタン音は元の音が小さいので、この倍率で大きくする
 };
 
 /** 画像ファイルの場所 */
