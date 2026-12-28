@@ -40,13 +40,22 @@ img { display: block; -webkit-user-drag: none; }
 /* ---------- 844×390 の舞台 ---------- */
 .app {
   position: absolute;
-  left: 50%;
-  top: 50%;
+  left: 0;
+  top: 0;
   width: 844px;
   height: 390px;
-  transform: translate(-50%, -50%) scale(var(--scale, 1));
-  overflow: hidden;
-  background: var(--orange);
+  transform-origin: 0 0; /* 位置と大きさは main.js の fitStage が決める */
+}
+/* 内側カメラ（ノッチ）・画面の丸い角・下の横棒をよける幅を、main.js が読み取るための箱 */
+.safe-probe {
+  position: fixed; left: 0; top: 0; width: 0; height: 0; visibility: hidden; pointer-events: none;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
+/* 背景だけは、安全な範囲の外（画面の端）まで広げる。--bl などは舞台の端から画面の端までの長さ */
+.screen-title, .screen-result { transform-origin: 0 0; isolation: isolate; }
+.screen-result::before, .spot::before, .explain::before, .map-zoom::before, .overlay::before, .loading::before {
+  content: ""; position: absolute; z-index: -1; background: var(--bg);
+  inset: calc(-1 * var(--bt, 0px)) calc(-1 * var(--br, 0px)) calc(-1 * var(--bb, 0px)) calc(-1 * var(--bl, 0px));
 }
 .screen { position: absolute; inset: 0; display: none; }
 .screen.is-active { display: block; }
@@ -270,7 +279,7 @@ button.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); z-index: 3; }
 
 /* 左上の「第 n / 5 問」看板 */
 .count-sign { position: absolute; left: 0; top: 12px; width: 112px; height: 92px; transform: scale(1.15); transform-origin: 0 0; }
-.count-bar { position: absolute; left: 0; top: 4px; width: 108px; height: 8px; border-radius: 0 6px 6px 0; background: #1d1d1d; }
+.count-bar { position: absolute; left: calc(-1 * var(--bl, 0px)); top: 4px; width: calc(108px + var(--bl, 0px)); /* 棒は画面の端から出ているように見せる */ height: 8px; border-radius: 0 6px 6px 0; background: #1d1d1d; }
 .count-sign img { position: absolute; left: 10px; top: -28px; width: 90px; clip-path: inset(32px 0 0 0); }
 .count-text {
   position: absolute; left: 14px; top: 23px; width: 82px; height: 44px;
@@ -328,10 +337,12 @@ button.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); z-index: 3; }
 }
 .screen-game.has-pics .pic-sign { display: block; }
 .pic-board { width: 100%; }
+/* 下に余白がある画面では、支柱を画面の下の端までのばす */
+.pic-sign::after { content: ""; position: absolute; top: calc(100% - 1px); left: 45.7%; width: 12.7%; height: var(--bb, 0px); background: #b85a14; border: solid #111; border-width: 0 1px; }
 .pic-image { position: absolute; left: 20%; top: 15%; width: 60%; height: 33%; object-fit: contain; }
 
 /* トロッコ（傾けた側の車輪を軸に傾く） */
-.track { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.track { position: absolute; left: calc(-1 * var(--bl, 0px)); top: calc(-1 * var(--bt, 0px)); width: calc(100% + var(--bl, 0px) + var(--br, 0px)); height: calc(100% + var(--bt, 0px) + var(--bb, 0px)); pointer-events: none; }
 .trolley-wrap { position: absolute; left: 327px; top: 102px; width: 190px; height: 160px; } /* 下の端が線路の z = 1 の位置（main.js の TRACK） */
 .trolley { position: absolute; left: 0; bottom: 0; width: 100%; transform-origin: 50% 100%; will-change: transform; }
 /* ゆっくり走っているように、いつも小さくガタゴト揺れる（傾きの transform とは別の translate / rotate で重ねる） */
@@ -376,8 +387,7 @@ button.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); z-index: 3; }
 /* 「マップを確認してみよう！」を最初に押してほしいので、ほかを暗くしてボタンを光らせ、揺らす */
 /* 画面に重ねる幕（暗い幕・マップ・解説）は、出したり消したりせず、いつも置いておいて透明度だけを変える。
    急に消すと、下の明るい画面が一瞬見えて「チカッ」とするため */
-.dim { position: absolute; inset: 0; z-index: 4; width: 100%; height: 100%; pointer-events: none; } /* 暗い幕。中身は main.js の drawDim が毎コマ描く */
-.screen-game { overflow: hidden; }
+.dim { position: absolute; z-index: 4; left: calc(-1 * var(--bl, 0px)); top: calc(-1 * var(--bt, 0px)); width: calc(100% + var(--bl, 0px) + var(--br, 0px)); height: calc(100% + var(--bt, 0px) + var(--bb, 0px)); pointer-events: none; } /* 暗い幕。中身は main.js の drawDim が毎コマ描く */
 .spot, .explain { will-change: opacity; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.3s ease, visibility 0s 0.3s; }
 .screen-game[data-mode="spot"] .spot,
 .screen-game[data-mode="paused"] .spot,
@@ -407,13 +417,13 @@ button.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); z-index: 3; }
   background: rgba(90, 52, 22, 0.85); color: #fff; font-size: 15px; letter-spacing: 0.02em;
 }
 .zoom-hint::before { content: "🔍 "; }
-.map-zoom { position: absolute; inset: 0; z-index: 8; background: rgba(255, 250, 242, 0.96); }
-.map-zoom-scroll { position: absolute; inset: 0; overflow: auto; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; }
+.map-zoom { position: absolute; inset: 0; z-index: 8; --bg: rgba(255, 250, 242, 0.96); }
+.map-zoom-scroll { position: absolute; inset: calc(-1 * var(--bt, 0px)) 0 calc(-1 * var(--bb, 0px)); overflow: auto; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; }
 .map-zoom-scroll img { display: block; width: 740px; margin: 12px auto; background: #fff; border: 3px solid #b2452f; border-radius: 4px; }
 .btn-zoom-close { left: 14px; top: 10px; width: 110px; height: 42px; font-size: 19px; border-radius: 21px; z-index: 2; }
 
 /* 答えのあとの解説 */
-.explain { position: absolute; inset: 0; z-index: 7; display: flex; align-items: center; justify-content: center; background: rgba(40, 20, 0, 0.35); }
+.explain { position: absolute; inset: 0; z-index: 7; display: flex; align-items: center; justify-content: center; --bg: rgba(40, 20, 0, 0.35); }
 .explain-panel {
   width: 726px; height: 372px; /* 右上の音のボタンと重ならない幅 */
   display: flex; flex-direction: column; align-items: center; justify-content: space-between;
@@ -436,7 +446,7 @@ html:lang(ja) .explain-body .fit { white-space: pre; } /* 日本語は quiz-data
 .spot {
   position: absolute; inset: 0; z-index: 5;
   /* 白っぽい半透明で、手前（マップ・文字・ボタン）と奥（クイズ画面）を区別 */
-  background: rgba(255, 250, 242, 0.88);
+  --bg: rgba(255, 250, 242, 0.88);
 }
 /* 一時停止中：スポット画面に「再開する」ボタン */
 .spot-paused { display: none; font-size: 21px; letter-spacing: 0.12em; color: #b2452f; }
@@ -486,8 +496,8 @@ html:lang(ja) .explain-body .fit { white-space: pre; } /* 日本語は quiz-data
 /* =========================================================
    結果
    ========================================================= */
-.screen-result { background: var(--ng-bg); }
-.screen-result.is-good { background: var(--ok-bg); }
+.screen-result { --bg: var(--ng-bg); }
+.screen-result.is-good { --bg: var(--ok-bg); }
 .result-title {
   position: absolute; left: 0; right: 0; top: 6px;
   display: flex; flex-direction: column; align-items: center;
@@ -528,7 +538,7 @@ html:lang(ja) .explain-body .fit { white-space: pre; } /* 日本語は quiz-data
 /* =========================================================
    困ったとき
    ========================================================= */
-.overlay { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.45); }
+.overlay { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; --bg: rgba(0, 0, 0, 0.45); }
 .help-panel {
   position: relative; width: 560px; height: 370px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
@@ -546,7 +556,7 @@ html:lang(ja) .explain-body .fit { white-space: pre; } /* 日本語は quiz-data
 .loading {
   position: absolute; inset: 0; z-index: 40;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
-  background: var(--orange); color: #fff; transition: opacity 0.3s;
+  --bg: var(--orange); color: #fff; transition: opacity 0.3s;
 }
 .loading.is-done { opacity: 0; pointer-events: none; }
 .load-track { position: relative; width: 200px; height: 200px; margin: -6px 0 -14px; }
