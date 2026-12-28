@@ -13,7 +13,10 @@
   const FULL_TILT = 0.5;   // この傾き（約30°）でトロッコが最大まで傾く
   const SMOOTHING = 0.25;  // 傾きのなめらかさ（0〜1）
   const SE_WAIT_MS = 600;  // 効果音がすぐ鳴らせないとき、これ以上遅れるなら鳴らさない
-  const MAX_OFFSET = 0.15; // 基準合わせでずらせる最大量（約9°）
+  const MAX_OFFSET = 0.1;  // 最初の角度として覚えられる最大の傾き（約6°）
+  const CENTER_ZONE = 0.12; // 最初の角度からこの範囲（約7°）に入ったら「まっすぐに戻った」とみなす
+  const CENTER_STRONG_MS = 2000; // 案内を出してからこの時間戻らなかったら、案内を大きく光らせて強調する
+  const CENTER_MS = 120;   // まっすぐがこの時間つづいたら、傾きの判定を始める（通りすぎただけでは始めない）
   const MAX_ANGLE = 16;    // トロッコの最大の傾き（度）
   const ARC_LENGTH = 2 * Math.PI * 18;
   const RANKING_KEY = "handa-akarenga-quizrally-ranking-v2";
@@ -80,8 +83,10 @@
   // ---------- 状態 ----------
   const state = {
     tilt: 0,
-    rawTilt: 0,
-    offset: 0,
+    offset: 0,         // 最初の角度（基準）
+    baseAsked: 0,      // 最初の角度を測り始めた時刻
+    baseSamples: null, // 最初の角度を測っている間だけ配列
+    angle: null,       // 画面の向き
     hasSensor: false,
     lastSide: null,
     manualSide: null,
@@ -156,6 +161,7 @@
     if (!node.offsetWidth) return; // 隠れている間は測れない（表示するときにもう一度呼ばれる）
     const span = node.firstElementChild;
     node.style.fontSize = "";
+    if (!span) return; // 言語の切り替えで、文字だけに戻っているとき
     const cs = getComputedStyle(node);
     const w = node.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
     const h = node.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
@@ -235,10 +241,15 @@
     else if (angle === 180) raw = -Math.cos(b) * Math.sin(g);
     else raw = Math.cos(b) * Math.sin(g);
     if (el.invert.checked && !el.invert.closest("label").hidden) raw = -raw;
+    if (!state.hasSensor) state.tilt = raw; // 最初の1回は、すぐ今の角度に合わせる
     state.hasSensor = true;
-    state.rawTilt += (raw - state.rawTilt) * SMOOTHING;
+    if (state.angle !== null && state.angle !== angle) state.offset = 0; // 左右を持ちかえたら、水平を基準にする
+    state.angle = angle;
+    if (state.baseSamples) addBaseSample(raw);
+    const wasLevel = Math.abs(state.tilt) < DEAD_ZONE;
     state.tilt += (raw - state.offset - state.tilt) * SMOOTHING;
-    if (Math.abs(state.tilt) >= DEAD_ZONE) state.manualSide = null;
+    // タップで選んだあとに、あらためて傾けたら傾きを優先する（はじめから傾いていたときは、タップを優先）
+    if (wasLevel && Math.abs(state.tilt) >= DEAD_ZONE) state.manualSide = null;
   }
 
   let sensorListening = false;
@@ -262,13 +273,18 @@
   }
 
   /**
-   * 基準合わせ：ボタンをタップした瞬間の持ち方を「まっすぐ」とみなす。
-   * 傾けたままタップしても誤って選ばれないよう、ずらす量は約9°までにする。
+   * 最初の角度（基準）を覚える：ルール説明に入ったときの持ち方を「まっすぐ」とし、最後までこの角度を基準にする。
+   * 問題のたびに合わせ直すと、傾けたまま次の問題に入ったとき、傾いた角度が「まっすぐ」になってしまうため。
+   * 大きく傾いているとき（約6°をこえる）は、水平を基準にする。
    */
-  function calibrate() {
-    if (!state.hasSensor) return;
-    state.offset = Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, state.rawTilt));
-    state.tilt = state.rawTilt - state.offset;
+  function rememberBase() { state.baseSamples = []; state.baseAsked = performance.now(); }
+  function addBaseSample(raw) {
+    state.baseSamples.push(raw);
+    if (state.baseSamples.length < 10) return;
+    const avg = state.baseSamples.reduce((a, b) => a + b) / state.baseSamples.length;
+    state.baseSamples = null;
+    state.offset = Math.abs(avg) <= MAX_OFFSET ? avg : 0;
+    state.tilt = raw - state.offset;
   }
 
   /** いま傾けている側。一度選んだ側は少し戻しても外れにくくして、ホールドが途切れないようにする */
@@ -519,13 +535,46 @@
 
   // ---------- ホールド（傾けてキープで決定） ----------
   /** mode "choice"：左右どちらかを選ぶ / "any"：どちらに傾けても「進む」 */
-  function startHold(mode, rings, onDecide) {
+  /**
+   * スマホが最初の角度に戻るまで待ってから、傾きの判定を始める（傾けたまま次へ進んで、勝手に選ばれないように）。
+   * note = 案内の文字を出す枠、onReady = 判定を始めるときの処理
+   */
+  function startHold(mode, rings, onDecide, { note = el.message, onReady = null } = {}) {
     state.manualSide = null;
-    state.hold = { mode, rings, side: null, start: 0, onDecide };
+    state.lastSide = null;
+    state.hold = { mode, rings, side: null, start: 0, onDecide, note, onReady, waiting: true, since: null, asked: performance.now(), noteText: null };
     resetRings(rings);
   }
+  /** まっすぐに戻るのを待つ。戻ったら true */
+  function waitForCenter(h, now) {
+    const centered = !state.baseSamples && Math.abs(state.tilt) < CENTER_ZONE;
+    if (!centered) h.since = null;
+    else if (h.since === null) h.since = now;
+    const noSensor = !state.hasSensor && now - state.baseAsked > 1000; // 始めの1秒は、センサーが動き出すのを待つ
+    // センサーがないとき・タップやキーで選んだときは待たない
+    if (noSensor || state.manualSide || (centered && now - h.since >= CENTER_MS)) {
+      h.waiting = false;
+      endCenterNote(h);
+      if (h.onReady) h.onReady();
+      return true;
+    }
+    if (h.noteText !== null) h.note.classList.toggle("is-strong", now - h.notedAt > CENTER_STRONG_MS);
+    else if (state.hasSensor && !centered && now - h.asked > 200) { // 傾いたままなら、案内を出す
+      h.noteText = h.note.textContent;
+      h.notedAt = now;
+      setText(h.note, t("backToCenter"));
+      h.note.classList.add("is-center-note");
+    }
+    return false;
+  }
+  function endCenterNote(h) {
+    if (h.noteText === null) return;
+    setText(h.note, h.noteText);
+    h.note.classList.remove("is-center-note", "is-strong");
+    h.noteText = null;
+  }
   function stopHold() {
-    if (state.hold) resetRings(state.hold.rings);
+    if (state.hold) { resetRings(state.hold.rings); endCenterNote(state.hold); }
     state.hold = null;
     el.choice.left.classList.remove("is-holding");
     el.choice.right.classList.remove("is-holding");
@@ -539,6 +588,7 @@
 
   function updateHold(now) {
     const h = state.hold;
+    if (h.waiting && !waitForCenter(h, now)) return;
     const side = currentSide();
     if (side !== h.side) {
       h.side = side;
@@ -828,7 +878,8 @@
   function showRules() {
     clearLater();
     showScreen("rules");
-    startHold("any", ringSets.rules, () => later(startPractice, 300));
+    rememberBase();
+    startHold("any", ringSets.rules, () => later(startPractice, 300), { note: screens.rules.querySelector(".rules-message") });
   }
 
   function openHelp(note = "") {
@@ -973,9 +1024,14 @@
     setMode("question");
     zoom.box.hidden = true;
     setText(el.message, t("answerMsg"));
-    calibrate();
-    startTimer();
-    startHold("choice", ringSets.choice, onAnswer);
+    pausedElapsed = 0;
+    waitAndAnswer();
+  }
+  /** スマホがまっすぐに戻ってから、時間を進めて回答を受け付ける（一時停止からの再開では、続きの時間から） */
+  function waitAndAnswer() {
+    startHold("choice", ringSets.choice, onAnswer, {
+      onReady: () => { startTimer(); state.timer.start -= pausedElapsed; },
+    });
   }
   function onAnswer(side, now) {
     const used = elapsedMs(now);
@@ -986,8 +1042,8 @@
   /** 一時停止：時間を止めてスポット（マップ）画面へ */
   let pausedElapsed = 0;
   function pauseQuestion() {
-    if (game.dataset.mode !== "question" || !state.timer) return;
-    pausedElapsed = elapsedMs();
+    if (game.dataset.mode !== "question" || !state.hold) return;
+    if (state.timer) pausedElapsed = elapsedMs(); // まっすぐに戻るのを待っている間は、まだ時間が進んでいない
     stopTimer();
     stopHold();
     setTrolleyLean(0);
@@ -999,10 +1055,7 @@
     if (game.dataset.mode !== "paused") return;
     setMode("question");
     zoom.box.hidden = true;
-    calibrate();
-    startTimer();
-    state.timer.start -= pausedElapsed;
-    startHold("choice", ringSets.choice, onAnswer);
+    waitAndAnswer();
   }
 
   /** 答え合わせ。side が null なら時間切れ */
