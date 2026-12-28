@@ -13,6 +13,7 @@
   <link rel="icon" type="image/png" href="images/icons/icon-192.png">
   <meta name="description" content="スマホを傾けて答える！半田赤レンガ建物のクイズラリー">
   <title>半田赤レンガ クイズラリー</title>
+  <link rel="preload" href="fonts/YuseiMagic-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -37,7 +38,7 @@
       </div>
       <div class="title-buttons step-next">
         <button id="btn-next" class="draw-btn btn-next" type="button" data-text="next"></button>
-        <label class="invert"><input id="chk-invert" type="checkbox"> <span data-text="invert"></span></label>
+        <label class="invert" hidden><input id="chk-invert" type="checkbox"> <span data-text="invert"></span></label>
         <p class="a2hs" data-text="a2hs"></p>
       </div>
     </section>
@@ -56,6 +57,9 @@
 
     <!-- ===== クイズ ===== -->
     <section id="screen-game" class="screen screen-game">
+      <!-- 手前へ流れる線路（main.js が描く） -->
+      <canvas id="track" class="track" aria-hidden="true"></canvas>
+
       <div class="slider" id="slider" style="--p:1">
         <div class="slider-bg"></div>
         <div class="slider-fill"></div>
@@ -114,7 +118,10 @@
       <div id="explain" class="explain">
         <div class="explain-panel">
           <p id="explain-head" class="explain-head"></p>
-          <p id="explain-body" class="explain-body"></p>
+          <div class="explain-main">
+            <img id="explain-photo" class="explain-photo" alt="">
+            <p id="explain-body" class="explain-body"></p>
+          </div>
           <button id="btn-explain-next" class="navy-btn btn-explain-next" type="button"></button>
         </div>
       </div>
@@ -126,6 +133,7 @@
           <p id="spot-title" class="spot-title"></p>
           <p id="spot-desc" class="spot-desc"></p>
         </div>
+        <p id="pause-tip" class="pause-tip"></p>
         <button id="btn-arrived" class="green-btn btn-arrived" type="button" data-text="arrived"></button>
         <button id="btn-resume" class="green-btn btn-resume" type="button" data-text="resume"></button>
         <button id="btn-quit" class="navy-btn btn-quit" type="button" data-text="quit"></button>
@@ -169,8 +177,37 @@
         <button id="btn-help-close" class="navy-btn btn-help-close" type="button" data-text="close"></button>
       </div>
     </div>
+
+    <!-- ===== ロード画面（全部のファイルを読み終わるまで） ===== -->
+    <div id="loading" class="loading">
+      <div class="load-track" aria-hidden="true">
+        <svg class="load-rail" viewBox="0 0 200 200">
+          <circle class="tie" cx="100" cy="100" r="55"/>
+          <circle class="rail" cx="100" cy="100" r="59"/>
+          <circle class="rail" cx="100" cy="100" r="50"/>
+        </svg>
+        <span id="load-percent" class="load-percent">0%</span>
+        <div class="load-spin"><svg class="load-cart" viewBox="0 0 64 56">
+          <g fill="#8a3d16" stroke="#4a2810" stroke-width="2">
+            <path d="M15 24V10q0-3 2-4V1h5v5q2 1 2 4v14zM28 24V8q0-3 2-4V0h5v4q2 1 2 4v16zM41 24V10q0-3 2-4V1h5v5q2 1 2 4v14z"/>
+          </g>
+          <path d="M5 19h54l-6 25H11z" fill="#a8683a" stroke="#4a2810" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M8 31h48" stroke="#4a2810" stroke-width="2"/>
+          <g fill="#5b5550" stroke="#2e2622" stroke-width="3"><circle cx="20" cy="47" r="7"/><circle cx="44" cy="47" r="7"/></g>
+          <g fill="#fff7e6"><circle cx="20" cy="47" r="2"/><circle cx="44" cy="47" r="2"/></g>
+        </svg></div>
+      </div>
+      <p id="load-text" class="load-text" role="status" data-text="loading"></p>
+      <div class="load-bar"><span id="load-fill"></span></div>
+      <p id="load-note" class="load-note" data-text="loadingNote"></p>
+      <div id="load-buttons" class="load-buttons" hidden>
+        <button id="btn-load-retry" class="green-btn" type="button" data-text="loadingRetry"></button>
+        <button id="btn-load-skip" class="navy-btn" type="button" data-text="loadingSkip"></button>
+      </div>
+    </div>
   </div>
 
+  <script src="js/files.js"></script>
   <script src="js/config.js"></script>
   <script src="js/texts.js"></script>
   <script src="js/quiz-data.js"></script>
