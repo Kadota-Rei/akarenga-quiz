@@ -92,13 +92,43 @@
     timeouts: [],
   };
 
-  // ---------- 画面サイズ：844×390 の舞台を画面いっぱいに拡大縮小 ----------
+  // ---------- 画面サイズ：844×390 の舞台を拡大縮小 ----------
+  // 文字・ボタン・看板は、内側カメラ（ノッチ）や画面の丸い角、下の横棒に重ならない「安全な範囲」に収める。
+  // 背景（線路・暗い幕・色）は、そのまわりの余白（stage の l / t / r / b）まで広げて、画面いっぱいに見せる
+  const stage = { l: 0, t: 0, r: 0, b: 0 };
+  const safeProbe = document.createElement("div"); // CSS の env(safe-area-inset-*) を読み取るための、見えない箱
+  safeProbe.className = "safe-probe";
+  document.body.append(safeProbe);
   function fitStage() {
-    const scale = Math.min(window.innerWidth / STAGE_W, window.innerHeight / STAGE_H);
-    app.style.setProperty("--scale", scale.toFixed(4));
+    const W = window.innerWidth, H = window.innerHeight;
+    const pad = getComputedStyle(safeProbe);
+    const safe = { l: parseFloat(pad.paddingLeft) || 0, t: parseFloat(pad.paddingTop) || 0, r: parseFloat(pad.paddingRight) || 0, b: parseFloat(pad.paddingBottom) || 0 };
+    const place = (l, t, r, b) => { // 範囲の真ん中に、入るいちばん大きいサイズで置く
+      const w = W - l - r, h = H - t - b;
+      const k = Math.min(w / STAGE_W, h / STAGE_H);
+      return { k, x: l + (w - STAGE_W * k) / 2, y: t + (h - STAGE_H * k) / 2 };
+    };
+    const bleed = (node, p) => { // 舞台の端から画面の端までの長さ（舞台の中での px）
+      const v = { l: p.x / p.k, t: p.y / p.k, r: (W - p.x) / p.k - STAGE_W, b: (H - p.y) / p.k - STAGE_H };
+      Object.keys(v).forEach((side) => { v[side] = Math.max(0, v[side]); node.style.setProperty(`--b${side}`, `${v[side].toFixed(2)}px`); });
+      return v;
+    };
+    const main = place(safe.l, safe.t, safe.r, safe.b);
+    app.style.transform = `translate(${main.x.toFixed(2)}px, ${main.y.toFixed(2)}px) scale(${main.k.toFixed(4)})`;
+    Object.assign(stage, bleed(app, main));
+
+    // タイトルと結果は、もともと端に何も置いていないので、画面いっぱいの大きさのまま使う
+    const full = place(0, 0, 0, 0);
+    [["title", 100], ["result", 70]].forEach(([name, room]) => { // room = 端から部品までの空き
+      const p = Math.max(safe.l, safe.r) <= full.x + room * full.k ? full : main;
+      const node = $(`screen-${name}`);
+      node.style.transform = `translate(${((p.x - main.x) / main.k).toFixed(2)}px, ${((p.y - main.y) / main.k).toFixed(2)}px) scale(${(p.k / main.k).toFixed(4)})`;
+      bleed(node, p);
+    });
   }
   window.addEventListener("resize", fitStage);
-  window.addEventListener("orientationchange", () => setTimeout(fitStage, 200));
+  window.addEventListener("orientationchange", () => [200, 600].forEach((ms) => setTimeout(fitStage, ms))); // 向きを変えた直後は、古い値が返ることがある
+  window.addEventListener("load", fitStage);
   fitStage();
 
   // ---------- 文字：枠に入るいちばん大きいサイズにする ----------
@@ -558,11 +588,13 @@
     if (!game.classList.contains("is-active") || ["spot", "paused", "explain"].includes(game.dataset.mode)) return;
 
     const ratio = Math.min(2, (window.devicePixelRatio || 1) * (app.getBoundingClientRect().width / STAGE_W || 1));
-    const w = Math.round(STAGE_W * ratio), h = Math.round(STAGE_H * ratio);
+    const left = -stage.l, top = -stage.t, wide = STAGE_W + stage.l + stage.r, tall = STAGE_H + stage.t + stage.b; // 画面いっぱいに描く
+    const w = Math.round(wide * ratio), h = Math.round(tall * ratio);
     if (T.canvas.width !== w || T.canvas.height !== h) { T.canvas.width = w; T.canvas.height = h; }
     const c = T.ctx;
-    c.setTransform(ratio, 0, 0, ratio, 0, 0);
-    c.clearRect(0, 0, STAGE_W, STAGE_H);
+    c.setTransform(ratio, 0, 0, ratio, stage.l * ratio, stage.t * ratio);
+    c.clearRect(left, top, wide, tall);
+    const near = Math.min(T.near, T.F / (STAGE_H + stage.b + 16 - T.horizon)); // 線路が画面の下の端まで届く奥行き
 
     T.speed += (trackSpeed() - T.speed) * Math.min(1, dt * 5);
     T.offset += T.speed * dt;
@@ -575,7 +607,7 @@
       T.tint[k] += Math.max(-step, Math.min(step, goal - T.tint[k]));
       if (T.tint[k] <= 0) return;
       c.fillStyle = `rgba(${rgb}, ${T.tint[k]})`;
-      c.fillRect(0, 0, STAGE_W, STAGE_H);
+      c.fillRect(left, top, wide, tall);
     });
 
     const X = (x, z) => T.cx + x / z + T.curve * (z > 1 ? (z - 1) * (z - 1) * 0.55 / (1 + z * 0.12) : 0);
@@ -595,17 +627,17 @@
     ground.addColorStop(0.35, "rgba(150, 80, 20, 0.16)");
     ground.addColorStop(1, "rgba(150, 80, 20, 0.3)");
     c.fillStyle = ground;
-    c.fillRect(0, T.horizon, STAGE_W, STAGE_H - T.horizon);
-    strip(-128, 128, T.near, T.far, 14);
+    c.fillRect(left, T.horizon, wide, STAGE_H + stage.b - T.horizon);
+    strip(-128, 128, near, T.far, 14);
 
     // 枕木（奥から順に）
     c.fillStyle = "#7a4520";
     const shift = T.offset % T.tieGap;
     for (let i = Math.ceil(T.far / T.tieGap); i >= 0; i--) {
-      const z = T.near - 0.1 + i * T.tieGap - shift;
-      if (z < T.near - 0.12 || z > T.far) continue;
+      const z = near - 0.1 + i * T.tieGap - shift;
+      if (z < near - 0.12 || z > T.far) continue;
       c.globalAlpha = fade(z);
-      strip(-112, 112, Math.max(0.3, z), z + 0.065);
+      strip(-112, 112, Math.max(near * 0.6, z), z + 0.065);
     }
     // レール（黒っぽい鉄の上に、光る筋）
     c.globalAlpha = 1;
@@ -617,8 +649,8 @@
     };
     const iron = railColor("75, 69, 64"), shine = railColor("207, 198, 187");
     [-1, 1].forEach((d) => {
-      c.fillStyle = iron; strip(d * T.gauge - 5, d * T.gauge + 5, T.near, T.far, 14);
-      c.fillStyle = shine; strip(d * T.gauge - 1.6, d * T.gauge + 1.6, T.near, T.far, 14);
+      c.fillStyle = iron; strip(d * T.gauge - 5, d * T.gauge + 5, near, T.far, 14);
+      c.fillStyle = shine; strip(d * T.gauge - 1.6, d * T.gauge + 1.6, near, T.far, 14);
     });
   }
 
@@ -629,7 +661,6 @@
     canvas: $("dim"), ctx: $("dim").getContext("2d"), image: null,
     t: 0, a: 0, last: 0,          // t = 縮み具合（0〜1）、a = 幕の濃さ（0〜1）
     cx: 422, cy: 349,             // ボタンの中心
-    halfW: 600, halfH: 452,       // 明るい長方形の、はじめの大きさ（中心から端まで）
     closeMs: 800, inMs: 150, outMs: 300, blur: 90, alpha: 0.42,
   };
   function drawDim(now) {
@@ -644,13 +675,16 @@
     if (!on && D.a <= 0) D.t = 0;
 
     const { width: w, height: h } = D.canvas;
-    const shrink = (1 - (1 - D.t) ** 1.6) * 500;
+    // 明るい長方形の大きさ（中心から端まで）。画面より大きいところから始めて、ボタンの形（横 350・縦 54）で縮んで消える
+    const wide = STAGE_W + stage.l + stage.r, tall = STAGE_H + stage.t + stage.b;
+    const startH = Math.max(D.cy + stage.t + 103, wide / 2 + 30);
+    const shrink = (1 - (1 - D.t) ** 1.6) * (startH + 48);
     const soft = (x) => 1 / (1 + Math.exp(-1.7 * x)); // なめらかな境目（0〜1）
     const inside = (dist, half) => (half <= 0 ? 0 : soft((half - dist) / D.blur) - soft((-half - dist) / D.blur));
-    const rows = (n, size, center, half) =>
-      Array.from({ length: n }, (_, i) => inside(Math.abs(((i + 0.5) / n) * size - center), half));
-    const xs = rows(w, STAGE_W, D.cx, D.halfW - shrink);
-    const ys = rows(h, STAGE_H, D.cy, D.halfH - shrink);
+    const rows = (n, start, size, center, half) =>
+      Array.from({ length: n }, (_, i) => inside(Math.abs(start + ((i + 0.5) / n) * size - center), half));
+    const xs = rows(w, -stage.l, wide, D.cx, startH + 148 - shrink);
+    const ys = rows(h, -stage.t, tall, D.cy, startH - shrink);
     D.image = D.image || D.ctx.createImageData(w, h);
     const px = D.image.data;
     for (let y = 0, i = 0; y < h; y++) {
