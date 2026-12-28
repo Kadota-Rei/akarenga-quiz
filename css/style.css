@@ -3,6 +3,11 @@
    iPhone 14 の横画面（844×390）を基準にレイアウトし、
    main.js が画面サイズに合わせて #app 全体を拡大縮小します。
    ========================================================= */
+@font-face {
+  font-family: "Yusei Magic"; /* 手書き風のやわらかい文字（SIL OFL ライセンス：fonts/OFL.txt） */
+  src: url("../fonts/YuseiMagic-Regular.woff2") format("woff2");
+  font-display: swap;
+}
 :root {
   --orange: #f8a93c;
   --orange-deep: #e98a1f;
@@ -13,7 +18,7 @@
   --ng-bg: #ffcccc;
   --green: #45e24f;
   --navy: #1c2a3a;
-  --font: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic", "Meiryo", system-ui, sans-serif;
+  --font: "Yusei Magic", "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic", "Meiryo", system-ui, sans-serif;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -30,6 +35,7 @@ body {
 button { font: inherit; color: inherit; border: none; background: none; cursor: pointer; }
 img { display: block; -webkit-user-drag: none; }
 [hidden] { display: none !important; }
+.fit { display: block; max-width: 100%; text-wrap: balance; } /* main.js が枠に合わせて文字の大きさを決める */
 
 /* ---------- 844×390 の舞台 ---------- */
 .app {
@@ -57,7 +63,7 @@ img { display: block; -webkit-user-drag: none; }
   border-width: 13px 30px;
   border-image: url("../images/ui/frame-question.png") 64 130 fill / 13px 30px stretch;
   color: var(--brown);
-  letter-spacing: 0.06em;
+  letter-spacing: 0.03em;
 }
 .has-frame-message .message { border-image-source: url("../images/ui/frame-message.png"); }
 
@@ -105,9 +111,9 @@ img { display: block; -webkit-user-drag: none; }
   position: absolute;
   background: var(--navy);
   color: #fff;
-  font-size: 15px;
-  letter-spacing: 0.08em;
-  border-radius: 2px;
+  font-size: 19px;
+  letter-spacing: 0.06em;
+  border-radius: 6px;
 }
 .navy-btn:active { filter: brightness(1.4); }
 
@@ -178,15 +184,17 @@ button.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); z-index: 3; }
   display: none;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: 8px;
 }
+.title-buttons.step-next { top: 226px; }
 .title-buttons.step-lang { flex-direction: row; justify-content: center; gap: 170px; }
 .screen-title[data-step="start"] .step-start,
 .screen-title[data-step="lang"] .step-lang,
 .screen-title[data-step="next"] .step-next { display: flex; }
-.invert { color: #fff; font-size: 12px; display: flex; align-items: center; gap: 4px; opacity: 0.9; }
+.invert { color: #fff; font-size: 17px; display: flex; align-items: center; gap: 6px; }
+.invert input { width: 18px; height: 18px; }
 /* ホーム画面に追加のすすめ（ホーム画面から開いたときは出さない） */
-.a2hs { color: #fff; font-size: 11px; line-height: 1.5; text-align: center; opacity: 0.85; white-space: pre-line; }
+.a2hs { color: #fff; font-size: 14px; line-height: 1.35; text-align: center; white-space: pre-line; }
 .is-standalone .a2hs { display: none; }
 
 /* =========================================================
@@ -206,14 +214,13 @@ button.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); z-index: 3; }
 .btn-help { position: absolute; right: 22px; top: 20px; width: 62px; height: 62px; }
 .btn-help img { width: 100%; height: 100%; }
 
-.rules-message { left: 218px; top: 290px; width: 408px; height: 92px; font-size: 13px; line-height: 2; }
+.rules-message { left: 172px; top: 288px; width: 500px; height: 96px; font-size: 20px; line-height: 1.6; }
 
 /* =========================================================
    クイズ
    ========================================================= */
-.screen-game { transition: background-color 0.2s; }
-.screen-game.is-ok { background: var(--ok-bg); }
-.screen-game.is-ng { background: var(--ng-bg); }
+/* 正解の緑・不正解のピンクの背景は、main.js の drawTrack が線路と一緒に描く。
+   （background-color の transition だと、終わる瞬間に1コマだけ元の色に戻って「チカッ」とするブラウザがあるため） */
 
 /* 時間スライダー（右端から左へ減っていく） */
 .slider {
@@ -262,32 +269,42 @@ button.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); z-index: 3; }
 }
 
 /* 左上の「第 n / 5 問」看板 */
-.count-sign { position: absolute; left: 0; top: 18px; width: 112px; height: 92px; }
+.count-sign { position: absolute; left: 0; top: 12px; width: 112px; height: 92px; transform: scale(1.15); transform-origin: 0 0; }
 .count-bar { position: absolute; left: 0; top: 4px; width: 108px; height: 8px; border-radius: 0 6px 6px 0; background: #1d1d1d; }
 .count-sign img { position: absolute; left: 10px; top: -28px; width: 90px; clip-path: inset(32px 0 0 0); }
 .count-text {
   position: absolute; left: 14px; top: 23px; width: 82px; height: 44px;
   display: flex; align-items: center; justify-content: center; text-align: center;
-  color: #fff; font-size: 11.5px; line-height: 1.35; letter-spacing: 0.04em;
+  color: #fff; font-size: 15px; line-height: 1.2; letter-spacing: 0.02em; white-space: nowrap;
   text-shadow: 0 1px 1px rgba(0, 0, 0, 0.4);
 }
+.count-text .fit { white-space: nowrap; }
+.count-num { display: inline-block; min-width: 0.62em; text-align: center; } /* 数字の幅が変わっても、ほかの文字が動かないように */
 
 /* 問題文 */
-.question { left: 104px; top: 26px; width: 630px; height: 76px; padding: 0 44px; font-size: 15px; line-height: 1.65; }
+.question { left: 122px; top: 26px; width: 612px; height: 86px; padding: 0 12px; font-size: 21px; line-height: 1.4; white-space: pre-line; }
 
 /* 選択肢の看板 */
 .side { position: absolute; top: 0; bottom: 0; width: 0; }
 .side-left { left: 0; }
 .side-right { right: 0; }
-.choice-sign { position: absolute; top: 102px; width: 212px; transition: filter 0.15s, opacity 0.2s; }
-.side-left .choice-sign { left: 94px; }
-.side-right .choice-sign { right: 94px; }
+.choice-sign { position: absolute; top: 108px; width: 224px; transition: filter 0.15s, opacity 0.2s; }
+/* 支柱が線路（枕木の端）にかからない位置 */
+.side-left .choice-sign { left: 36px; }
+.side-right .choice-sign { right: 36px; }
 .choice-sign > img { width: 100%; }
+/* 支柱の根元の盛り土（地面に刺さって見えるように） */
+.choice-sign::after {
+  content: ""; position: absolute; bottom: -5px; width: 54px; height: 15px; margin-left: -27px;
+  border-radius: 50% 50% 46% 46%; background: #b9742f; box-shadow: 0 3px 5px rgba(90, 45, 10, 0.35);
+}
+.side-left .choice-sign::after { left: 61.5%; }
+.side-right .choice-sign::after { left: 39.5%; }
 .choice-text {
   position: absolute;
   display: flex; align-items: center; justify-content: center; text-align: center;
-  padding: 4px 6px; white-space: pre-line;
-  font-size: 15px; line-height: 1.6; letter-spacing: 0.06em; color: var(--brown);
+  padding: 2px 4px; white-space: pre-line;
+  font-size: 23px; line-height: 1.25; letter-spacing: 0.01em; color: var(--brown);
 }
 .side-left .choice-text { left: 27%; right: 5%; top: 16%; height: 36%; }
 .side-right .choice-text { left: 4.5%; right: 27%; top: 15%; height: 36%; }
@@ -300,9 +317,9 @@ button.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); z-index: 3; }
 .choice-sign:disabled { cursor: default; }
 
 /* 選択肢の絵の看板（下の角に斜めに立つ） */
-.pic-sign { position: absolute; top: 202px; width: 170px; display: none; pointer-events: none; }
-.side-left .pic-sign { left: 38px; --tilt: -11deg; }
-.side-right .pic-sign { right: 38px; --tilt: 11deg; animation-duration: 3.1s; animation-delay: -1.3s; }
+.pic-sign { position: absolute; top: 226px; width: 154px; display: none; pointer-events: none; }
+.side-left .pic-sign { left: 12px; --tilt: -7deg; }
+.side-right .pic-sign { right: 12px; --tilt: 7deg; animation-duration: 3.1s; animation-delay: -1.3s; }
 /* 地面に刺さった根元を軸に、ゆらゆら揺れる */
 .pic-sign { transform-origin: 50% 100%; transform: rotate(var(--tilt)); animation: sign-sway 2.6s ease-in-out infinite; }
 @keyframes sign-sway {
@@ -314,7 +331,8 @@ button.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); z-index: 3; }
 .pic-image { position: absolute; left: 20%; top: 15%; width: 60%; height: 33%; object-fit: contain; }
 
 /* トロッコ（傾けた側の車輪を軸に傾く） */
-.trolley-wrap { position: absolute; left: 314px; top: 106px; width: 216px; height: 200px; }
+.track { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.trolley-wrap { position: absolute; left: 327px; top: 102px; width: 190px; height: 160px; } /* 下の端が線路の z = 1 の位置（main.js の TRACK） */
 .trolley { position: absolute; left: 0; bottom: 0; width: 100%; transform-origin: 50% 100%; will-change: transform; }
 /* ゆっくり走っているように、いつも小さくガタゴト揺れる（傾きの transform とは別の translate / rotate で重ねる） */
 .trolley { animation: gatagoto 0.62s linear infinite; }
@@ -330,16 +348,18 @@ button.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); z-index: 3; }
 .judge-mark { position: absolute; left: 50%; top: 52%; width: 130px; height: 130px; transform: translate(-50%, -50%) scale(0.4); opacity: 0; transition: transform 0.25s cubic-bezier(.3,1.6,.5,1), opacity 0.15s; }
 .judge-mark.is-ok, .judge-mark.is-ng { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 .judge-mark { width: 150px; height: 150px; background: center / contain no-repeat; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.3)); }
+.judge-mark.is-ng.is-gone { opacity: 0; transition: opacity 0.25s ease; } /* ✕が消えてから、びんが減る */
 .judge-mark.is-ok { background-image: url("../images/ui/mark-ok.png"); }
 .judge-mark.is-ng { background-image: url("../images/ui/mark-ng.png"); }
 
 /* 下の文字の枠 */
-.screen-game .message { left: 224px; top: 312px; width: 396px; height: 72px; font-size: 13px; line-height: 1.8; }
-.message.is-ok-text { color: #e8131a; font-size: 15px; }
-.message.is-ng-text { color: #e8131a; font-size: 15px; }
-.message.is-timeup-text { color: #1a26b8; font-size: 15px; }
-.ready-ring { left: 422px; top: 230px; }
-.btn-map { left: 262px; top: 312px; width: 320px; height: 40px; font-size: 18px; display: none; }
+.screen-game .message { left: 232px; top: 326px; width: 380px; height: 60px; font-size: 20px; line-height: 1.4; }
+.screen-game[data-mode="ready"] .message { left: 192px; top: 290px; width: 460px; height: 94px; font-size: 22px; }
+.screen-game .message.is-ok-text { color: #e8131a; font-size: 26px; }
+.screen-game .message.is-ng-text { color: #e8131a; font-size: 26px; }
+.screen-game .message.is-timeup-text { color: #1a26b8; font-size: 26px; }
+.ready-ring { left: 422px; top: 200px; }
+.btn-map { left: 247px; top: 322px; width: 350px; height: 54px; font-size: 24px; letter-spacing: 0.04em; display: none; }
 
 /* 画面の状態ごとの表示切り替え */
 .screen-game[data-mode="ready"] .slider,
@@ -348,16 +368,31 @@ button.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); z-index: 3; }
 .screen-game[data-mode="ready"] .side { display: none; }
 .screen-game[data-mode="preview"] .btn-map,
 .screen-game[data-mode="spot"] .btn-map { display: block; }
+.screen-game[data-mode="preview"]:not(.is-dimmed) .btn-map { opacity: 0; visibility: hidden; }
+.screen-game.is-dimmed[data-mode="preview"] .btn-map { transition: opacity 0.5s ease, scale 0.15s ease-out, filter 0.15s; } /* 暗くなるのに合わせて、フェードで出る */
 .screen-game[data-mode="preview"] .message,
 .screen-game[data-mode="spot"] .message { display: none; }
 
 /* 「マップを確認してみよう！」を最初に押してほしいので、ほかを暗くしてボタンを光らせ、揺らす */
-.screen-game[data-mode="preview"]::after {
-  content: ""; position: absolute; inset: 0; z-index: 4; pointer-events: none;
-  background: rgba(30, 15, 0, 0.42);
-  animation: dim-in 0.3s ease-out;
+/* 画面に重ねる幕（暗い幕・マップ・解説）は、出したり消したりせず、いつも置いておいて透明度だけを変える。
+   急に消すと、下の明るい画面が一瞬見えて「チカッ」とするため */
+.screen-game::after {
+  /* ボタン（中心 422, 349・350×54）と同じ中心の大きな箱。内側の影を太らせていくと、
+     明るい長方形の穴がボタンに向かって縮み、最後は穴がなくなって、画面全体が同じ暗さになる */
+  content: ""; position: absolute; z-index: 4; pointer-events: none;
+  left: -178px; top: -103px; width: 1200px; height: 904px;
+  box-shadow: inset 0 0 180px 0 rgba(30, 15, 0, 0.42);
+  opacity: 0; transition: opacity 0.3s ease, box-shadow 0s 0.3s; will-change: opacity;
 }
-@keyframes dim-in { from { opacity: 0; } to { opacity: 1; } }
+.screen-game.is-dimmed[data-mode="preview"]::after {
+  opacity: 1; box-shadow: inset 0 0 180px 500px rgba(30, 15, 0, 0.42);
+  transition: opacity 0.15s linear, box-shadow 0.8s cubic-bezier(.3, .3, .4, 1);
+}
+.screen-game { overflow: hidden; }
+.spot, .explain { will-change: opacity; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.3s ease, visibility 0s 0.3s; }
+.screen-game[data-mode="spot"] .spot,
+.screen-game[data-mode="paused"] .spot,
+.screen-game[data-mode="explain"] .explain { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity 0.3s ease, visibility 0s; }
 .screen-game[data-mode="preview"] .btn-map {
   z-index: 6;
   border-radius: 4px;
@@ -380,48 +415,49 @@ button.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); z-index: 3; }
 .zoom-hint {
   position: absolute; right: 8px; bottom: 8px;
   padding: 3px 10px; border-radius: 12px;
-  background: rgba(90, 52, 22, 0.85); color: #fff; font-size: 11px; letter-spacing: 0.06em;
+  background: rgba(90, 52, 22, 0.85); color: #fff; font-size: 15px; letter-spacing: 0.02em;
 }
 .zoom-hint::before { content: "🔍 "; }
 .map-zoom { position: absolute; inset: 0; z-index: 8; background: rgba(255, 250, 242, 0.96); }
 .map-zoom-scroll { position: absolute; inset: 0; overflow: auto; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; }
 .map-zoom-scroll img { display: block; width: 740px; margin: 12px auto; background: #fff; border: 3px solid #b2452f; border-radius: 4px; }
-.btn-zoom-close { left: 14px; top: 10px; width: 96px; height: 34px; font-size: 14px; border-radius: 17px; z-index: 2; }
+.btn-zoom-close { left: 14px; top: 10px; width: 110px; height: 42px; font-size: 19px; border-radius: 21px; z-index: 2; }
 
 /* 答えのあとの解説 */
-.explain { position: absolute; inset: 0; z-index: 7; display: none; align-items: center; justify-content: center; background: rgba(40, 20, 0, 0.35); }
-.screen-game[data-mode="explain"] .explain { display: flex; animation: dim-in 0.25s ease-out; }
+.explain { position: absolute; inset: 0; z-index: 7; display: flex; align-items: center; justify-content: center; background: rgba(40, 20, 0, 0.35); }
 .explain-panel {
-  width: 600px; height: 300px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
-  padding: 34px 60px;
+  width: 726px; height: 372px; /* 右上の音のボタンと重ならない幅 */
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  padding: 30px 42px 28px;
   background: url("../images/ui/panel.png") center / 100% 100% no-repeat;
-  animation: explain-in 0.3s cubic-bezier(.3, 1.5, .5, 1);
 }
-@keyframes explain-in { from { transform: scale(0.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-.explain-head { font-size: 20px; font-weight: bold; letter-spacing: 0.06em; color: #e8131a; }
+.screen-game[data-mode="explain"] .explain-panel { animation: explain-in 0.3s cubic-bezier(.3, 1.5, .5, 1); }
+@keyframes explain-in { from { transform: scale(0.88); } to { transform: scale(1); } }
+.explain-head { width: 630px; height: 46px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 35px; line-height: 1.2; letter-spacing: 0.02em; color: #e8131a; }
 .explain-head.is-ng { color: var(--brick); }
-.explain-body { font-size: 14px; line-height: 1.85; color: #3a2510; text-align: left; }
-.btn-explain-next { position: static; width: 170px; height: 38px; margin-top: 4px; flex: none; }
+.explain-main { display: flex; align-items: center; gap: 20px; width: 100%; height: 206px; }
+/* 館内の写真（images/explain/）。横長 4:3 がぴったり。ちがう形の写真は、はみ出す部分が切れる */
+.explain-photo { flex: none; width: 248px; height: 186px; object-fit: cover; background: #fff; border: 5px solid #fff; border-radius: 6px; box-shadow: 0 2px 8px rgba(90, 52, 22, 0.4); }
+.explain-body { flex: 1; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 21px; line-height: 1.45; letter-spacing: 0; color: #3a2510; text-align: left; }
+.explain-body .fit { white-space: pre-line; text-wrap: pretty; }
+html:lang(ja) .explain-body .fit { white-space: pre; } /* 日本語は quiz-data.js の \n の位置だけで改行する */
+.btn-explain-next { position: static; width: 220px; height: 46px; font-size: 21px; flex: none; }
 
 /* スポット（マップ確認） */
 .spot {
-  position: absolute; inset: 0; display: none; z-index: 5;
-  /* 白っぽい半透明＋少しぼかして、手前（マップ・文字・ボタン）と奥（クイズ画面）を区別 */
-  background: rgba(255, 250, 242, 0.74);
-  -webkit-backdrop-filter: blur(2.5px) saturate(0.7);
-  backdrop-filter: blur(2.5px) saturate(0.7);
+  position: absolute; inset: 0; z-index: 5;
+  /* 白っぽい半透明で、手前（マップ・文字・ボタン）と奥（クイズ画面）を区別 */
+  background: rgba(255, 250, 242, 0.88);
 }
-.screen-game[data-mode="spot"] .spot,
-.screen-game[data-mode="paused"] .spot { display: block; }
 /* 一時停止中：スポット画面に「再開する」ボタン */
-.spot-paused { display: none; font-size: 14px; letter-spacing: 0.2em; color: #b2452f; }
-.btn-resume { display: none; left: 129px; top: 270px; width: 210px; height: 58px; font-size: 20px; border-radius: 4px; box-shadow: 0 4px 12px rgba(40, 120, 40, 0.35); }
-.btn-quit { display: none; left: 154px; top: 346px; width: 160px; height: 32px; font-size: 13px; }
-.screen-game[data-mode="paused"] .spot-paused,
-.screen-game[data-mode="paused"] .btn-resume,
-.screen-game[data-mode="paused"] .btn-quit { display: block; }
-.screen-game[data-mode="paused"] .btn-arrived { display: none; }
+.spot-paused { display: none; font-size: 21px; letter-spacing: 0.12em; color: #b2452f; }
+.btn-resume { display: none; left: 104px; top: 226px; width: 260px; height: 66px; font-size: 25px; letter-spacing: 0.04em; border-radius: 4px; box-shadow: 0 4px 12px rgba(40, 120, 40, 0.35); }
+.btn-quit { display: none; left: 134px; top: 318px; width: 200px; height: 44px; font-size: 19px; }
+.spot.is-paused .spot-paused,
+.spot.is-paused .btn-resume,
+.spot.is-paused .btn-quit { display: block; }
+.spot.is-paused .pause-tip,
+.spot.is-paused .btn-arrived { display: none; }
 
 /* 一時停止ボタン（右上・回答中だけ） */
 .btn-pause {
@@ -433,9 +469,28 @@ button.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); z-index: 3; }
 }
 .btn-pause span { width: 5px; height: 16px; border-radius: 2px; background: var(--cream); }
 .screen-game[data-mode="question"] .btn-pause { display: flex; }
-.spot-text { position: absolute; left: 24px; top: 34px; width: 420px; text-align: center; font-size: 20px; line-height: 1.6; letter-spacing: 0.06em; color: #3a2510; }
-.spot-desc { white-space: pre-line; }
-.btn-arrived { left: 129px; top: 280px; width: 210px; height: 58px; font-size: 22px; border-radius: 4px; box-shadow: 0 4px 12px rgba(40, 120, 40, 0.35); }
+.spot-text { position: absolute; left: 14px; top: 22px; width: 440px; text-align: center; line-height: 1.4; letter-spacing: 0.02em; color: #3a2510; }
+.spot-title { font-size: 25px; }
+.spot-desc { height: 74px; margin-top: 4px; display: flex; align-items: center; justify-content: center; font-size: 27px; line-height: 1.3; white-space: pre-line; }
+/* 「クイズ中も一時停止でマップを見られる」案内 */
+.pause-tip {
+  position: absolute; left: 26px; top: 158px; width: 416px; height: 92px; padding: 6px 12px;
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  background: #fff3c4; border: 3px dashed #c0621f; border-radius: 16px;
+  color: #7a3412; font-size: 21px; line-height: 1.55; white-space: pre-line;
+}
+.tip-icon {
+  display: inline-block; width: 1.6em; height: 1.6em; margin: -0.3em 0.1em; vertical-align: middle; border-radius: 50%;
+  border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  background:
+    linear-gradient(var(--cream), var(--cream)) 35% 50% / 14% 46% no-repeat,
+    linear-gradient(var(--cream), var(--cream)) 65% 50% / 14% 46% no-repeat,
+    #7a4520;
+  position: relative; top: -0.12em; /* 文字の高さの中心にそろえる */
+  animation: tip-pulse 1.4s ease-in-out infinite;
+}
+@keyframes tip-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+.btn-arrived { left: 104px; top: 282px; width: 260px; height: 72px; font-size: 30px; border-radius: 4px; box-shadow: 0 4px 12px rgba(40, 120, 40, 0.35); }
 .spot-map { position: absolute; left: 462px; top: 8px; width: 300px; height: 374px; display: flex; align-items: center; justify-content: center; }
 .spot-map img { max-width: 100%; max-height: 100%; background: #fff; border: 3px solid #b2452f; border-radius: 4px; box-shadow: 0 4px 14px rgba(90, 52, 22, 0.35); }
 
@@ -447,22 +502,22 @@ button.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); z-index: 3; }
 .result-title {
   position: absolute; left: 0; right: 0; top: 6px;
   display: flex; flex-direction: column; align-items: center;
-  font-size: 23px; font-weight: 500; line-height: 1.75; letter-spacing: 0.08em; color: #222;
+  font-size: 28px; font-weight: normal; line-height: 1.5; letter-spacing: 0.04em; color: #222;
 }
 .result-line em { font-style: normal; color: #e8131a; font-size: 1.15em; padding: 0 0.15em; }
 .result-card {
-  position: absolute; top: 116px; width: 150px; height: 186px;
+  position: absolute; top: 110px; width: 212px; height: 214px;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   background: #fff; border: 2px solid var(--brown); border-radius: 18px;
-  font-size: 13px; line-height: 1.75; color: #333; text-align: center;
+  font-size: 20px; line-height: 1.65; color: #333; text-align: center; white-space: nowrap;
 }
-.result-detail { left: 94px; }
-.result-ranking { right: 94px; }
+.result-detail { left: 76px; }
+.result-ranking { right: 76px; }
 .ranking-list { list-style: none; }
-.ranking-list li.is-current { color: #e8131a; font-weight: bold; }
+.ranking-list li.is-current { color: #e8131a; }
 .result-trolley { position: absolute; left: 50%; bottom: 0; width: 210px; transform: translateX(-50%); }
-.btn-title { left: 222px; top: 344px; width: 152px; height: 36px; }
-.btn-retry { left: 468px; top: 344px; width: 152px; height: 36px; }
+.btn-title { left: 92px; top: 336px; width: 180px; height: 44px; }
+.btn-retry { right: 92px; top: 336px; width: 180px; height: 44px; }
 
 /* ---------- 音のオン/オフ ---------- */
 .btn-sound {
@@ -491,10 +546,38 @@ button.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); z-index: 3; }
   padding: 26px 34px;
   background: url("../images/ui/panel.png") center / 100% 100% no-repeat;
 }
-.help-note { white-space: pre-line; text-align: center; font-size: 12px; line-height: 1.5; color: var(--brick); }
+.help-note { white-space: pre-line; text-align: center; font-size: 17px; line-height: 1.35; color: var(--brick); }
 .help-note:empty { display: none; }
 .help-image { max-width: 100%; min-height: 0; flex: 1; object-fit: contain; }
-.btn-help-close { position: static; width: 120px; height: 30px; flex: none; }
+.btn-help-close { position: static; width: 140px; height: 38px; flex: none; }
+
+/* =========================================================
+   ロード画面（小さなトロッコが線路をぐるぐる回る）
+   ========================================================= */
+.loading {
+  position: absolute; inset: 0; z-index: 40;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  background: var(--orange); color: #fff; transition: opacity 0.3s;
+}
+.loading.is-done { opacity: 0; pointer-events: none; }
+.load-track { position: relative; width: 200px; height: 200px; margin: -6px 0 -14px; }
+.load-rail { width: 100%; height: 100%; }
+.load-rail .tie { fill: none; stroke: #8a4f22; stroke-width: 16; stroke-dasharray: 5 9.4; }
+.load-rail .rail { fill: none; stroke: #fff7e6; stroke-width: 3; }
+.load-percent { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 26px; }
+/* 丸い線路の外側を、小さな星を一周するように走る（中心を軸に回すので、車輪はいつも線路の上） */
+.load-spin { position: absolute; left: 50%; top: 50%; width: 0; height: 0; animation: load-spin 3.4s linear infinite; }
+.load-cart { position: absolute; left: -23px; bottom: 60px; width: 46px; animation: load-hop 0.38s ease-in-out infinite; }
+@keyframes load-spin { to { transform: rotate(360deg); } }
+@keyframes load-hop { 0%, 100% { translate: 0 0; } 50% { translate: 0 -2px; } }
+.load-text { font-size: 30px; line-height: 1.35; letter-spacing: 0.06em; text-align: center; white-space: pre-line; }
+.load-bar { width: 300px; height: 14px; padding: 3px; border-radius: 7px; background: #8a4f22; overflow: hidden; }
+.load-bar span { display: block; height: 100%; border-radius: 4px; background: #fff7e6; transform: scaleX(0); transform-origin: 0 50%; transition: transform 0.25s; }
+.load-note { min-height: 24px; font-size: 18px; }
+.load-buttons { display: flex; gap: 20px; }
+.load-buttons button { position: static; width: 220px; height: 50px; font-size: 20px; letter-spacing: 0.02em; border-radius: 6px; }
+.loading.is-ng .load-track, .loading.is-ng .load-bar { display: none; }
+.loading.is-ng .load-text { font-size: 24px; }
 
 /* =========================================================
    縦向きのときの案内
@@ -502,7 +585,7 @@ button.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); z-index: 3; }
 .rotate-notice {
   position: fixed; inset: 0; z-index: 50;
   display: none; flex-direction: column; align-items: center; justify-content: center; gap: 20px;
-  background: var(--orange); color: #fff; font-size: 18px; letter-spacing: 0.08em;
+  background: var(--orange); color: #fff; font-size: 24px; letter-spacing: 0.04em;
 }
 .rotate-phone { width: 46px; height: 80px; border: 5px solid #fff; border-radius: 9px; animation: rotate-hint 2s ease-in-out infinite; }
 @keyframes rotate-hint { 0%, 30% { transform: rotate(0); } 60%, 100% { transform: rotate(-90deg); } }
