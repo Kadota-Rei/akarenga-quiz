@@ -372,6 +372,14 @@ button.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); z-index: 3; }
 .ready-ring { left: 422px; top: 200px; }
 .btn-map { left: 247px; top: 322px; width: 350px; height: 54px; font-size: 24px; letter-spacing: 0.04em; display: none; }
 
+/* 「スマホを元の角度に戻してね！」。しばらく戻らないと is-strong が付いて、枠ごと大きく光る */
+.is-center-note { color: #c0271a; }
+.is-center-note.is-strong { z-index: 30; animation: center-note 0.8s ease-in-out infinite; }
+@keyframes center-note {
+  0%, 100% { scale: 1.06; filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 3px #fff3a0); }
+  50% { scale: 1.2; filter: drop-shadow(0 0 4px #fff) drop-shadow(0 0 8px #fff) drop-shadow(0 0 16px #fff3a0); }
+}
+
 /* 画面の状態ごとの表示切り替え */
 .screen-game[data-mode="ready"] .slider,
 .screen-game[data-mode="ready"] .count-sign,
