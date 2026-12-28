@@ -622,6 +622,46 @@
     });
   }
 
+  // ---------- 「マップを確認してみよう！」のとき、周りから暗くする幕 ----------
+  // CSS の transition だと、iPhone の Safari で始まりの1コマだけ全体が暗くなって「チカッ」とするので、毎コマ自分で描く。
+  // ぼかした幕なので、小さく描いて引きのばせば十分（軽い）
+  const DIM = {
+    canvas: $("dim"), ctx: $("dim").getContext("2d"), image: null,
+    t: 0, a: 0, last: 0,          // t = 縮み具合（0〜1）、a = 幕の濃さ（0〜1）
+    cx: 422, cy: 349,             // ボタンの中心
+    halfW: 600, halfH: 452,       // 明るい長方形の、はじめの大きさ（中心から端まで）
+    closeMs: 800, inMs: 150, outMs: 300, blur: 90, alpha: 0.42,
+  };
+  function drawDim(now) {
+    const D = DIM;
+    const dt = Math.min(50, now - D.last);
+    D.last = now;
+    const on = game.classList.contains("is-dimmed") && game.dataset.mode === "preview";
+    if (on ? D.t >= 1 && D.a >= 1 : D.a <= 0) return; // 変化がないときは描き直さない
+    if (reducedMotion.matches) { D.t = 1; D.a = on ? 1 : 0; }
+    else if (on) { D.t = Math.min(1, D.t + dt / D.closeMs); D.a = Math.min(1, D.a + dt / D.inMs); }
+    else { D.a = Math.max(0, D.a - dt / D.outMs); }
+    if (!on && D.a <= 0) D.t = 0;
+
+    const { width: w, height: h } = D.canvas;
+    const shrink = (1 - (1 - D.t) ** 1.6) * 500;
+    const soft = (x) => 1 / (1 + Math.exp(-1.7 * x)); // なめらかな境目（0〜1）
+    const inside = (dist, half) => (half <= 0 ? 0 : soft((half - dist) / D.blur) - soft((-half - dist) / D.blur));
+    const rows = (n, size, center, half) =>
+      Array.from({ length: n }, (_, i) => inside(Math.abs(((i + 0.5) / n) * size - center), half));
+    const xs = rows(w, STAGE_W, D.cx, D.halfW - shrink);
+    const ys = rows(h, STAGE_H, D.cy, D.halfH - shrink);
+    D.image = D.image || D.ctx.createImageData(w, h);
+    const px = D.image.data;
+    for (let y = 0, i = 0; y < h; y++) {
+      for (let x = 0; x < w; x++, i += 4) {
+        px[i] = 30; px[i + 1] = 15; px[i + 2] = 0;
+        px[i + 3] = 255 * D.alpha * D.a * (1 - xs[x] * ys[y]);
+      }
+    }
+    D.ctx.putImageData(D.image, 0, 0);
+  }
+
   // ---------- 毎フレームの処理 ----------
   const LEAN_MODES = ["practice", "ready", "question"];
   function frame(now) {
@@ -629,6 +669,7 @@
       setTrolleyLean(currentLean());
     }
     drawTrack(now);
+    drawDim(now);
     if (state.timer) updateTimer(now);
     if (state.hold && el.help.hidden) updateHold(now);
     requestAnimationFrame(frame);
