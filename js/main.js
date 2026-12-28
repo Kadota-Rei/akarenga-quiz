@@ -58,6 +58,7 @@
     help: $("help"),
     explainHead: $("explain-head"),
     explainBody: $("explain-body"),
+    explainPhoto: $("explain-photo"),
     explainNext: $("btn-explain-next"),
     helpNote: $("help-note"),
   };
@@ -100,11 +101,46 @@
   window.addEventListener("orientationchange", () => setTimeout(fitStage, 200));
   fitStage();
 
+  // ---------- 文字：枠に入るいちばん大きいサイズにする ----------
+  // CSS の font-size を上限として、はみ出すときだけ 1px ずつ小さくする
+  const MIN_FONT = 12;
+  const fitTargets = new Set();
+  let fitQueued = false;
+  function setText(node, text) {
+    let span = node.querySelector(":scope > .fit");
+    if (!span) {
+      span = document.createElement("span");
+      span.className = "fit";
+      node.replaceChildren(span);
+      fitTargets.add(node);
+    }
+    span.textContent = text;
+    queueFit();
+  }
+  function queueFit() {
+    if (fitQueued) return;
+    fitQueued = true;
+    queueMicrotask(() => { fitQueued = false; fitTargets.forEach(fitOne); }); // 画面に出る前に終わる
+  }
+  function fitOne(node) {
+    if (!node.offsetWidth) return; // 隠れている間は測れない（表示するときにもう一度呼ばれる）
+    const span = node.firstElementChild;
+    node.style.fontSize = "";
+    const cs = getComputedStyle(node);
+    const w = node.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const h = node.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    let size = parseFloat(cs.fontSize);
+    while (size > MIN_FONT && (span.offsetHeight > h + 1 || span.offsetWidth > w + 1 || span.scrollWidth > w + 1)) {
+      size -= 1;
+      node.style.fontSize = `${size}px`;
+    }
+  }
+
   // ---------- 言語 ----------
   let lang = localStorage.getItem(LANG_KEY) === "en" ? "en" : "ja";
   function t(key, vars = {}) {
     const s = (TEXTS[lang] && TEXTS[lang][key]) ?? TEXTS.ja[key] ?? key;
-    return s.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? ""));
+    return s.replace(/\{(\w+)\}/g, (all, k) => (vars[k] ?? all));
   }
   function applyLang() {
     root.lang = lang;
@@ -129,20 +165,21 @@
     img.onload = () => root.classList.add(`has-${key}`);
     img.src = src;
   });
-  // クイズ用の画像は、タイトルの音を読み終えてから先読みする（タイトルの音を待たせないため）
-  function preloadQuizImages() {
-    [...ASSETS.trolley, ...QUESTIONS.flatMap((q) => [q.map, q.images && q.images.correct, q.images && q.images.wrong])]
-      .filter(Boolean)
-      .forEach((src) => { new Image().src = src; });
-  }
 
   // ---------- 画面切り替え・タイマー類 ----------
   function showScreen(name) {
     Object.values(screens).forEach((s) => s.classList.remove("is-active"));
     screens[name].classList.add("is-active");
+    queueFit();
     app.dataset.screen = name;
   }
-  function setMode(mode) { game.dataset.mode = mode; app.dataset.mode = mode; }
+  function setMode(mode) {
+    // 暗い幕の指示は、必ず先に消す（前の問題の分が残っていると、次の問題の最初に一瞬だけ幕が出て「チカッ」とする）
+    game.classList.remove("is-dimmed");
+    game.dataset.mode = mode;
+    app.dataset.mode = mode;
+    queueFit();
+  }
   function later(fn, ms) { state.timeouts.push(setTimeout(fn, ms)); }
   function clearLater() { state.timeouts.forEach(clearTimeout); state.timeouts = []; }
 
@@ -167,7 +204,7 @@
     else if (angle === 270) raw = -Math.sin(b);
     else if (angle === 180) raw = -Math.cos(b) * Math.sin(g);
     else raw = Math.cos(b) * Math.sin(g);
-    if (el.invert.checked) raw = -raw;
+    if (el.invert.checked && !el.invert.closest("label").hidden) raw = -raw;
     state.hasSensor = true;
     state.rawTilt += (raw - state.rawTilt) * SMOOTHING;
     state.tilt += (raw - state.offset - state.tilt) * SMOOTHING;
@@ -250,13 +287,11 @@
 
   let pendingSe = null; // まだ鳴らせなかった効果音（鳴らせるようになったらすぐ鳴らす）
 
-  function loadSound(name) {
+  /** 音のデータを鳴らせる形にする（name は ASSETS.audio の名前） */
+  function decodeSound(name, data) {
     if (!audioCtx) return Promise.resolve();
-    return fetch(ASSETS.audio[name])
-      .then((res) => res.arrayBuffer())
-      .then((data) => new Promise((ok, ng) => audioCtx.decodeAudioData(data, ok, ng)))
-      .then((buf) => { buffers[name] = buf; playWaiting(); })
-      .catch(() => { /* 読み込めない音は鳴らさない */ });
+    return new Promise((ok, ng) => audioCtx.decodeAudioData(data, ok, ng))
+      .then((buf) => { buffers[name] = buf; playWaiting(); });
   }
 
   /** 読み込みと音の許可がそろったら、待っている BGM・効果音を鳴らす */
@@ -268,22 +303,6 @@
       pendingSe = null;
       if (performance.now() - at < SE_WAIT_MS) playSe(name, volume);
     }
-  }
-
-  // 読み込みの順番：タイトルのボタン音 → タイトルの BGM → 残りの音・画像 → オフライン用の保存
-  // （一度に全部読むと、電波が遅いときにタイトルの音が間に合わない）
-  function loadAssetsInOrder() {
-    loadSound("buttonTitle")
-      .then(() => loadSound("title"))
-      .then(() => {
-        preloadQuizImages();
-        const rest = Object.keys(ASSETS.audio).filter((n) => n !== "buttonTitle" && n !== "title" && n !== "quiz");
-        return Promise.all(rest.map(loadSound)).then(() => loadSound("quiz"));
-      })
-      .then(() => {
-        // https か localhost のときだけ動く
-        if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
-      });
   }
 
   function unlockAudio() {
@@ -377,6 +396,97 @@
     ng: () => playSe("wrong"),
   };
 
+  // ---------- ロード画面：全部のファイルを読み終わってからタイトルを出す ----------
+  const load = {
+    box: $("loading"), text: $("load-text"), fill: $("load-fill"), note: $("load-note"), buttons: $("load-buttons"),
+    done: new Set(),
+    images: [], // 読み込んだ画像をここで持ち続ける（切り替えたときに、待たずにすぐ出せる）
+  };
+  const LOAD_PARALLEL = 6;       // 同時に読む数
+  const LOAD_TRIES = 3;          // 1つのファイルを試す回数
+  const LOAD_TIMEOUT_MS = 45000; // これ以上かかったらやり直す
+  const LOAD_MIN_MS = 900;       // 一瞬で終わったときに、ちらついて見えないようにする
+
+  function withTimeout(promise, ms) {
+    return new Promise((ok, ng) => {
+      const id = setTimeout(() => ng(new Error("timeout")), ms);
+      promise.then((v) => { clearTimeout(id); ok(v); }, (err) => { clearTimeout(id); ng(err); });
+    });
+  }
+  function loadImage(src) {
+    return new Promise((ok, ng) => {
+      const img = new Image();
+      img.onload = () => {
+        load.images.push(img);
+        (img.decode ? img.decode().catch(() => {}) : Promise.resolve()).then(ok);
+      };
+      img.onerror = () => ng(new Error(src));
+      img.src = src;
+    });
+  }
+  function loadFile(src) {
+    if (/\.(png|jpe?g|svg|webp)$/.test(src)) return loadImage(src);
+    if (/\.woff2$/.test(src)) return document.fonts ? document.fonts.load('20px "Yusei Magic"', "あA").then(queueFit) : Promise.resolve();
+    return fetch(src).then((res) => {
+      if (!res.ok) throw new Error(src);
+      return res.arrayBuffer();
+    }).then((data) => {
+      const entry = Object.entries(ASSETS.audio).find(([, path]) => path === src);
+      return entry ? decodeSound(entry[0], data) : null;
+    });
+  }
+  async function loadWithRetry(src) {
+    for (let i = 1; ; i++) {
+      try { await withTimeout(loadFile(src), LOAD_TIMEOUT_MS); return; }
+      catch (err) {
+        if (i >= LOAD_TRIES) throw err;
+        await new Promise((r) => setTimeout(r, 600 * i));
+      }
+    }
+  }
+  function showLoadProgress() {
+    const rate = load.done.size / PRELOAD_FILES.length;
+    load.fill.style.transform = `scaleX(${rate})`;
+    $("load-percent").textContent = `${Math.round(rate * 100)}%`;
+  }
+
+  async function startLoading() {
+    const startedAt = performance.now();
+    load.text.textContent = t("loading");
+    load.note.textContent = t("loadingNote");
+    load.box.classList.remove("is-ng");
+    load.buttons.hidden = true;
+    showLoadProgress();
+    const queue = PRELOAD_FILES.filter((f) => !load.done.has(f));
+    let failed = 0;
+    const worker = async () => {
+      while (queue.length) {
+        const src = queue.shift();
+        try { await loadWithRetry(src); load.done.add(src); showLoadProgress(); }
+        catch (err) { failed++; }
+      }
+    };
+    await Promise.all(Array.from({ length: LOAD_PARALLEL }, worker));
+    if (failed) {
+      load.text.textContent = t("loadingNg");
+      load.note.textContent = "";
+      load.box.classList.add("is-ng");
+      load.buttons.hidden = false;
+      return;
+    }
+    const rest = LOAD_MIN_MS - (performance.now() - startedAt);
+    if (rest > 0) await new Promise((r) => setTimeout(r, rest));
+    finishLoading();
+  }
+  function finishLoading() {
+    load.box.classList.add("is-done");
+    setTimeout(() => { load.box.hidden = true; }, 350);
+    // オフライン用の保存（https か localhost のときだけ動く）
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
+  $("btn-load-retry").addEventListener("click", startLoading);
+  $("btn-load-skip").addEventListener("click", finishLoading);
+
   // ---------- ホールド（傾けてキープで決定） ----------
   /** mode "choice"：左右どちらかを選ぶ / "any"：どちらに傾けても「進む」 */
   function startHold(mode, rings, onDecide) {
@@ -422,12 +532,103 @@
     }
   }
 
+  // ---------- 線路：奥から手前へ流れて、走っている感じを出す ----------
+  // 遠近法は「画面の y = 地平線 + F ÷ 奥行き z」。z = 1 がトロッコの車輪の位置で、小さいほど手前
+  const TRACK = {
+    canvas: $("track"),
+    cx: 422, horizon: 118, F: 144, far: 9, near: 0.5,
+    gauge: 81,        // 車輪の位置での、中心からレールまでの幅
+    tieGap: 0.17,     // 枕木の間隔
+    offset: 0, speed: 0, curve: 0, last: 0,
+    tint: { ok: 0, ng: 0 }, // 背景の色の濃さ（0〜1）
+  };
+  TRACK.ctx = TRACK.canvas.getContext("2d");
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  function trackSpeed() {
+    if (reducedMotion.matches) return 0;
+    if (game.classList.contains("is-ok")) return 2.0;  // 正解：ぐんと加速
+    if (game.classList.contains("is-ng")) return 0.12; // 不正解：ブレーキ
+    return game.dataset.mode === "question" ? 1.05 : 0.7;
+  }
+  function drawTrack(now) {
+    const T = TRACK;
+    const dt = Math.min(0.05, (now - T.last) / 1000);
+    T.last = now;
+    // 隠れている画面（マップ・解説など）では描かない
+    if (!game.classList.contains("is-active") || ["spot", "paused", "explain"].includes(game.dataset.mode)) return;
+
+    const ratio = Math.min(2, (window.devicePixelRatio || 1) * (app.getBoundingClientRect().width / STAGE_W || 1));
+    const w = Math.round(STAGE_W * ratio), h = Math.round(STAGE_H * ratio);
+    if (T.canvas.width !== w || T.canvas.height !== h) { T.canvas.width = w; T.canvas.height = h; }
+    const c = T.ctx;
+    c.setTransform(ratio, 0, 0, ratio, 0, 0);
+    c.clearRect(0, 0, STAGE_W, STAGE_H);
+
+    T.speed += (trackSpeed() - T.speed) * Math.min(1, dt * 5);
+    T.offset += T.speed * dt;
+    T.curve += (currentLean() * 13 - T.curve) * Math.min(1, dt * 6); // 傾けた側へ線路が曲がる
+
+    // 背景の色（正解 = 緑、不正解 = ピンク）。style.css の --ok-bg / --ng-bg と同じ色
+    [["ok", "200, 251, 200"], ["ng", "255, 204, 204"]].forEach(([k, rgb]) => {
+      const goal = game.classList.contains(`is-${k}`) ? 1 : 0;
+      const step = reducedMotion.matches ? 1 : dt / 0.22;
+      T.tint[k] += Math.max(-step, Math.min(step, goal - T.tint[k]));
+      if (T.tint[k] <= 0) return;
+      c.fillStyle = `rgba(${rgb}, ${T.tint[k]})`;
+      c.fillRect(0, 0, STAGE_W, STAGE_H);
+    });
+
+    const X = (x, z) => T.cx + x / z + T.curve * (z > 1 ? (z - 1) * (z - 1) * 0.55 / (1 + z * 0.12) : 0);
+    const Y = (z) => T.horizon + T.F / z;
+    const strip = (x1, x2, z1, z2, steps = 1) => { // 地面に置いた帯
+      c.beginPath();
+      for (let i = 0; i <= steps; i++) { const z = z1 * (z2 / z1) ** (i / steps); c.lineTo(X(x1, z), Y(z)); }
+      for (let i = steps; i >= 0; i--) { const z = z1 * (z2 / z1) ** (i / steps); c.lineTo(X(x2, z), Y(z)); }
+      c.closePath();
+      c.fill();
+    };
+    const fade = (z) => Math.max(0, Math.min(1, (6.5 - z) / 3.5)); // 遠くは薄く
+
+    // 地面と砂利
+    const ground = c.createLinearGradient(0, T.horizon + 14, 0, STAGE_H);
+    ground.addColorStop(0, "rgba(150, 80, 20, 0)");
+    ground.addColorStop(0.35, "rgba(150, 80, 20, 0.16)");
+    ground.addColorStop(1, "rgba(150, 80, 20, 0.3)");
+    c.fillStyle = ground;
+    c.fillRect(0, T.horizon, STAGE_W, STAGE_H - T.horizon);
+    strip(-128, 128, T.near, T.far, 14);
+
+    // 枕木（奥から順に）
+    c.fillStyle = "#7a4520";
+    const shift = T.offset % T.tieGap;
+    for (let i = Math.ceil(T.far / T.tieGap); i >= 0; i--) {
+      const z = T.near - 0.1 + i * T.tieGap - shift;
+      if (z < T.near - 0.12 || z > T.far) continue;
+      c.globalAlpha = fade(z);
+      strip(-112, 112, Math.max(0.3, z), z + 0.065);
+    }
+    // レール（黒っぽい鉄の上に、光る筋）
+    c.globalAlpha = 1;
+    const railColor = (rgb) => { // 遠くは薄く消す（曲がったとき、奥の先端が細い線になって見えないように）
+      const g = c.createLinearGradient(0, Y(6.5), 0, Y(3));
+      g.addColorStop(0, `rgba(${rgb}, 0)`);
+      g.addColorStop(1, `rgba(${rgb}, 1)`);
+      return g;
+    };
+    const iron = railColor("75, 69, 64"), shine = railColor("207, 198, 187");
+    [-1, 1].forEach((d) => {
+      c.fillStyle = iron; strip(d * T.gauge - 5, d * T.gauge + 5, T.near, T.far, 14);
+      c.fillStyle = shine; strip(d * T.gauge - 1.6, d * T.gauge + 1.6, T.near, T.far, 14);
+    });
+  }
+
   // ---------- 毎フレームの処理 ----------
   const LEAN_MODES = ["practice", "ready", "question"];
   function frame(now) {
     if (game.classList.contains("is-active") && LEAN_MODES.includes(game.dataset.mode)) {
       setTrolleyLean(currentLean());
     }
+    drawTrack(now);
     if (state.timer) updateTimer(now);
     if (state.hold && el.help.hidden) updateHold(now);
     requestAnimationFrame(frame);
@@ -468,7 +669,37 @@
     return ASSETS.trolley[Math.max(0, ASSETS.trolley.length - 1 - misses)];
   }
 
+  const NG_MARK_MS = 800;    // 不正解の✕を見せる時間
+  const NG_TROLLEY_MS = 1080; // ✕が消えきって、トロッコが変わり始めるまで
+  const NG_EXTRA_MS = 500;   // 不正解のときは、びんが減るのを見せる分だけ長く待つ
+  /** 不正解：トロッコがガタンと揺れ、前の姿から次の姿へフェードで変わる */
+  function loseBottle(nextSrc) {
+    const img = el.trolley;
+    const before = img.getAttribute("src");
+    img.src = nextSrc;
+    if (reducedMotion.matches || before === nextSrc) return;
+    const wrap = img.parentElement;
+    // 前の姿を、いまのトロッコにぴったり重ねて（傾き・傾きの軸・揺れのタイミングも同じ）、消していく
+    const old = new Image();
+    old.src = before;
+    old.className = "trolley trolley-layer";
+    old.style.cssText = img.style.cssText;
+    old.setAttribute("aria-hidden", "true");
+    wrap.insertBefore(old, el.judgeMark);
+    const [a] = img.getAnimations(), [b] = old.getAnimations();
+    if (a && b) b.startTime = a.startTime;
+    old.animate([{ opacity: 1 }, { opacity: 1, offset: 0.2 }, { opacity: 0 }], { duration: 600, easing: "ease-in-out", fill: "forwards" })
+      .onfinish = () => old.remove();
+    wrap.animate(
+      // [横, 縦]：縦を主に、横も少しだけ揺らして「がこんっ」
+      [[0, 0], [-3, -7], [3, 2.8], [-2, -3.5], [1, 1.4], [0, 0]].map(([x, y]) => ({ transform: `translate(${x}px, ${y}px)` })),
+      { duration: 420, easing: "ease-out" },
+    );
+  }
+
   function resetStage() {
+    document.querySelectorAll(".trolley-layer").forEach((n) => n.remove());
+    state.manualSide = null; // 前の問題で選んだ側へ、傾いたまま始まらないように
     game.classList.remove("is-ok", "is-ng");
     el.judgeMark.className = "judge-mark";
     el.message.className = "frame message";
@@ -480,8 +711,8 @@
   }
 
   function setChoices(left, right, leftImg, rightImg) {
-    el.choice.left.querySelector(".choice-text").textContent = left;
-    el.choice.right.querySelector(".choice-text").textContent = right;
+    setText(el.choice.left.querySelector(".choice-text"), left);
+    setText(el.choice.right.querySelector(".choice-text"), right);
     const showPics = Boolean(leftImg && rightImg);
     game.classList.toggle("has-pics", showPics);
     if (showPics) {
@@ -503,7 +734,7 @@
     const ok = kind === "ok";
     game.classList.add(ok ? "is-ok" : "is-ng");
     el.judgeMark.className = `judge-mark ${ok ? "is-ok" : "is-ng"}`;
-    el.message.textContent = text;
+    setText(el.message, text);
     el.message.classList.add(kind === "timeup" ? "is-timeup-text" : ok ? "is-ok-text" : "is-ng-text");
     ok ? sound.ok() : sound.ng();
   }
@@ -539,18 +770,18 @@
     setMode("practice");
     resetStage();
     el.trolley.src = trolleySrc(0);
-    el.countText.textContent = t("tutorial");
-    el.question.textContent = p.question;
+    showCount(null, false);
+    setText(el.question, p.question);
     setChoices(p.left, p.right);
     setSlider(1);
-    el.message.textContent = t("practiceMsg");
+    setText(el.message, t("practiceMsg"));
     showScreen("game");
     startHold("choice", ringSets.choice, (side) => {
       lockChoices(side);
       setMode("feedback");
       if (side === PRACTICE.correctSide) {
         showFeedback("ok", t("practiceOk"));
-        later(showReady, C.feedbackMs);
+        later(() => showReady(), C.feedbackMs);
       } else {
         showFeedback("ng", t("practiceNg"));
         later(startPractice, C.feedbackMs);
@@ -559,17 +790,17 @@
   }
 
   // ---------- 本番前の案内 ----------
-  function showReady() {
+  function showReady(retry = false) {
     clearLater();
     stopHold();
     playBgm("quiz");
     setMode("ready");
     resetStage();
     el.trolley.src = trolleySrc(0);
-    el.message.textContent = t("ready1");
+    setText(el.message, t(retry ? "readyRetry" : "ready1"));
     showScreen("game");
     later(() => {
-      el.message.textContent = t("ready2", { total: QUESTIONS.length });
+      setText(el.message, t("ready2", { total: QUESTIONS.length }));
       startHold("any", ringSets.ready, () => {
         later(startRun, 300);
       });
@@ -580,6 +811,34 @@
   function startRun() {
     state.run = { index: 0, correct: 0, misses: 0, answerMs: 0, score: 0 };
     showQuestionPreview();
+  }
+
+  const PREVIEW_DIM_MS = 800;
+  const COUNT_OUT_MS = 220, COUNT_IN_MS = 320;
+  /** 左上の「第◯問」（n = null なら「れんしゅう」）。変わるところだけを、フェードで切り替える */
+  function showCount(n, animate) {
+    const box = el.countText;
+    const target = () => box.querySelector(".count-num") || box.querySelector(".fit");
+    const draw = () => {
+      if (n === null) { setText(box, t("tutorial")); return; }
+      const [before, after] = t("qCount", { total: QUESTIONS.length }).split("{n}");
+      setText(box, "");
+      const num = document.createElement("span");
+      num.className = "count-num";
+      num.textContent = n;
+      box.querySelector(".fit").append(before, num, after);
+    };
+    box.getAnimations({ subtree: true }).forEach((a) => a.cancel());
+    const old = target();
+    if (!animate || !old || reducedMotion.matches) { draw(); return; }
+    const onlyNumber = old.className === "count-num"; // 「れんしゅう」からの切り替えは、文字が全部変わるので全体
+    const fadeOut = old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: COUNT_OUT_MS, easing: "ease-in", fill: "forwards" });
+    later(() => {
+      draw();
+      fadeOut.cancel();
+      (onlyNumber ? target() : box.querySelector(".fit"))
+        .animate([{ opacity: 0 }, { opacity: 1 }], { duration: COUNT_IN_MS, easing: "ease-out" });
+    }, COUNT_OUT_MS);
   }
 
   /** 問題と選択肢を見せる（まだ時間は進まない）→「マップを確認してみよう！」 */
@@ -597,8 +856,9 @@
     setMode("preview");
     resetStage();
     el.trolley.src = trolleySrc(r.misses);
-    el.countText.textContent = t("qCount", { n: r.index + 1, total: QUESTIONS.length });
-    el.question.textContent = t("qPrefix", { n: r.index + 1 }) + text.question;
+    showCount(r.index + 1, true);
+    later(() => game.classList.add("is-dimmed"), PREVIEW_DIM_MS); // 少し見せてから暗くして、マップのボタンを出す
+    setText(el.question, t("qPrefix", { n: r.index + 1 }) + text.question);
     setChoices(
       pick("left", text.correct, text.wrong),
       pick("right", text.correct, text.wrong),
@@ -613,10 +873,23 @@
   function showSpot() {
     if (game.dataset.mode !== "preview") return;
     const { q, text } = state.current;
-    el.spotTitle.textContent = t("spotTitle", { n: state.run.index + 1 });
-    el.spotDesc.textContent = text.spot || "";
+    setText(el.spotTitle, t("spotTitle", { n: state.run.index + 1 }));
+    setText(el.spotDesc, text.spot || "");
     el.spotMap.src = q.map;
+    showPauseTip();
+    $("spot").classList.remove("is-paused");
     setMode("spot");
+  }
+
+  /** 「クイズ中も右上の一時停止でマップを見られる」案内（{icon} をボタンと同じ見た目の絵に置きかえる） */
+  function showPauseTip() {
+    const [before, after] = t("pauseTip").split("{icon}");
+    setText($("pause-tip"), "");
+    const icon = document.createElement("i");
+    icon.className = "tip-icon";
+    icon.setAttribute("aria-label", t("pause"));
+    $("pause-tip").querySelector(".fit").append(before, icon, after);
+    queueFit();
   }
 
   /** 「到着した！」→ 回答スタート（ここから10秒） */
@@ -624,7 +897,7 @@
     if (game.dataset.mode !== "spot") return;
     setMode("question");
     zoom.box.hidden = true;
-    el.message.textContent = t("answerMsg");
+    setText(el.message, t("answerMsg"));
     calibrate();
     startTimer();
     startHold("choice", ringSets.choice, onAnswer);
@@ -643,6 +916,7 @@
     stopTimer();
     stopHold();
     setTrolleyLean(0);
+    $("spot").classList.add("is-paused");
     setMode("paused");
   }
   /** 再開：止めたところから時間を進める */
@@ -669,23 +943,26 @@
       showFeedback("ok", t("correct"));
     } else {
       r.misses++;
-      el.trolley.src = trolleySrc(r.misses);
+      later(() => el.judgeMark.classList.add("is-gone"), NG_MARK_MS);
+      later(() => loseBottle(trolleySrc(r.misses)), NG_TROLLEY_MS);
       showFeedback(side ? "ng" : "timeup", t(side ? "wrong" : "timeUp"));
     }
     r.index++;
     const isCorrect = Boolean(side) && side === state.current.correctSide;
-    later(() => showExplain(isCorrect), C.feedbackMs);
+    later(() => showExplain(isCorrect), C.feedbackMs + (isCorrect ? 0 : NG_EXTRA_MS));
   }
 
   /** 解説：正しい答えと説明を出してから、次の問題（または結果）へ */
   function showExplain(isCorrect) {
-    const { text } = state.current;
+    const { q, text } = state.current;
     const goNext = () => (state.run.index >= QUESTIONS.length ? showResult() : showQuestionPreview());
     if (!text.explain) { goNext(); return; }
     const answer = text.correct.replace(/\n/g, "");
-    el.explainHead.textContent = t(isCorrect ? "explainOk" : "explainNg", { a: answer });
+    setText(el.explainHead, t(isCorrect ? "explainOk" : "explainNg", { a: answer }));
     el.explainHead.classList.toggle("is-ng", !isCorrect);
-    el.explainBody.textContent = text.explain;
+    el.explainPhoto.hidden = !q.photo;
+    if (q.photo) { el.explainPhoto.src = q.photo; el.explainPhoto.alt = answer; }
+    setText(el.explainBody, text.explain);
     el.explainNext.textContent = t(state.run.index >= QUESTIONS.length ? "seeResult" : "nextQuestion");
     setMode("explain");
   }
@@ -806,7 +1083,7 @@
     if (game.dataset.mode === "paused" && window.confirm(t("quitConfirm"))) goTitle();
   });
   $("btn-title").addEventListener("click", goTitle);
-  $("btn-retry").addEventListener("click", showReady);
+  $("btn-retry").addEventListener("click", () => showReady(true));
   el.choice.left.addEventListener("click", () => manualSelect("left"));
   el.choice.right.addEventListener("click", () => manualSelect("right"));
   // ルール説明・本番前は画面のタップでも進める（センサーが使えない人向け）
@@ -824,6 +1101,7 @@
   applyLang();
   setMuted(muted);
   app.dataset.screen = "title";
+  setText($("pause-tip"), "");
   playBgm("title"); // 最初のタップで鳴り始める
-  loadAssetsInOrder();
+  startLoading();
 })();
