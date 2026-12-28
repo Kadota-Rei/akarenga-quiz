@@ -376,18 +376,7 @@ button.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); z-index: 3; }
 /* 「マップを確認してみよう！」を最初に押してほしいので、ほかを暗くしてボタンを光らせ、揺らす */
 /* 画面に重ねる幕（暗い幕・マップ・解説）は、出したり消したりせず、いつも置いておいて透明度だけを変える。
    急に消すと、下の明るい画面が一瞬見えて「チカッ」とするため */
-.screen-game::after {
-  /* ボタン（中心 422, 349・350×54）と同じ中心の大きな箱。内側の影を太らせていくと、
-     明るい長方形の穴がボタンに向かって縮み、最後は穴がなくなって、画面全体が同じ暗さになる */
-  content: ""; position: absolute; z-index: 4; pointer-events: none;
-  left: -178px; top: -103px; width: 1200px; height: 904px;
-  box-shadow: inset 0 0 180px 0 rgba(30, 15, 0, 0.42);
-  opacity: 0; transition: opacity 0.3s ease, box-shadow 0s 0.3s; will-change: opacity;
-}
-.screen-game.is-dimmed[data-mode="preview"]::after {
-  opacity: 1; box-shadow: inset 0 0 180px 500px rgba(30, 15, 0, 0.42);
-  transition: opacity 0.15s linear, box-shadow 0.8s cubic-bezier(.3, .3, .4, 1);
-}
+.dim { position: absolute; inset: 0; z-index: 4; width: 100%; height: 100%; pointer-events: none; } /* 暗い幕。中身は main.js の drawDim が毎コマ描く */
 .screen-game { overflow: hidden; }
 .spot, .explain { will-change: opacity; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.3s ease, visibility 0s 0.3s; }
 .screen-game[data-mode="spot"] .spot,
