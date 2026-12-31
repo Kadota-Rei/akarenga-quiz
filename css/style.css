@@ -37,6 +37,10 @@ img { display: block; -webkit-user-drag: none; }
 [hidden] { display: none !important; }
 .fit { display: block; max-width: 100%; text-wrap: balance; } /* main.js が枠に合わせて文字の大きさを決める */
 
+/* ふりがな（quiz-data.js の {漢字|かんじ}） */
+ruby { ruby-align: center; }
+rt { font-size: 0.5em; line-height: 1.1; letter-spacing: 0; font-weight: normal; }
+
 /* ---------- 844×390 の舞台 ---------- */
 .app {
   position: absolute;
@@ -70,7 +74,7 @@ img { display: block; -webkit-user-drag: none; }
   white-space: pre-line;
   border-style: solid;
   border-width: 13px 30px;
-  border-image: url("../images/ui/frame-question.png") 64 130 fill / 13px 30px stretch;
+  border-image: url("../images/ui/frame-question.webp") 64 130 fill / 13px 30px stretch;
   color: var(--brown);
   letter-spacing: 0.03em;
 }
@@ -171,7 +175,7 @@ button.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); z-index: 3; }
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 844 390' preserveAspectRatio='none'%3E%3Cg fill='none' stroke='%23fff' stroke-width='3' stroke-linejoin='round'%3E%3Cpath d='M-5 6h110v58H-5'/%3E%3Cpath d='M30 70h170v66H8'/%3E%3Cpath d='M-5 140h100v62H-5'/%3E%3Cpath d='M848 186H700v74h148'/%3E%3Cpath d='M680 266v70h170'/%3E%3Cpath d='M720 340v55'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat,
     var(--orange);
 }
-.has-title-bg .screen-title { background: url("../images/ui/title-bg.jpg") center / cover no-repeat, var(--orange); }
+.has-title-bg .screen-title { background: url("../images/ui/title-bg.webp") center / cover no-repeat, var(--orange); }
 .has-title-bg .title-heading { visibility: hidden; } /* 背景画像にタイトル文字が入っている */
 .title-heading {
   position: absolute;
@@ -197,6 +201,10 @@ button.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); z-index: 3; }
 }
 .title-buttons.step-next { top: 226px; }
 .title-buttons.step-lang { flex-direction: row; justify-content: center; gap: 170px; }
+.title-buttons.step-resume { flex-flow: row wrap; justify-content: center; gap: 14px 60px; }
+.step-resume .draw-btn { width: 210px; padding: 0; font-size: 28px; letter-spacing: 0.06em; }
+.resume-note { width: 100%; text-align: center; color: #fff; font-size: 20px; letter-spacing: 0.04em; }
+.screen-title[data-step="resume"] .step-resume,
 .screen-title[data-step="start"] .step-start,
 .screen-title[data-step="lang"] .step-lang,
 .screen-title[data-step="next"] .step-next { display: flex; }
@@ -291,7 +299,7 @@ button.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); z-index: 3; }
 .count-num { display: inline-block; min-width: 0.62em; text-align: center; } /* 数字の幅が変わっても、ほかの文字が動かないように */
 
 /* 問題文 */
-.question { left: 122px; top: 26px; width: 612px; height: 86px; padding: 0 12px; font-size: 21px; line-height: 1.4; white-space: pre-line; }
+.question { z-index: 1; /* 傾いたトロッコが、問題文にかぶらないように */ left: 122px; top: 26px; width: 612px; height: 86px; padding: 0 12px; font-size: 21px; line-height: 1.4; white-space: pre-line; }
 
 /* 選択肢の看板 */
 .side { position: absolute; top: 0; bottom: 0; width: 0; }
@@ -343,7 +351,7 @@ button.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); z-index: 3; }
 
 /* トロッコ（傾けた側の車輪を軸に傾く） */
 .track { position: absolute; left: calc(-1 * var(--bl, 0px)); top: calc(-1 * var(--bt, 0px)); width: calc(100% + var(--bl, 0px) + var(--br, 0px)); height: calc(100% + var(--bt, 0px) + var(--bb, 0px)); pointer-events: none; }
-.trolley-wrap { position: absolute; left: 327px; top: 102px; width: 190px; height: 160px; } /* 下の端が線路の z = 1 の位置（main.js の TRACK） */
+.trolley-wrap { position: absolute; left: 306px; top: 98.6px; width: 232px; height: 195px; } /* 下の端が線路の z = 0.82 の位置（main.js の TRACK）。車輪をレールに合わせるため、幅 = 190 ÷ z、下の端 = 118 + 144 ÷ z にする */
 .trolley { position: absolute; left: 0; bottom: 0; width: 100%; transform-origin: 50% 100%; will-change: transform; }
 /* ゆっくり走っているように、いつも小さくガタゴト揺れる（傾きの transform とは別の translate / rotate で重ねる） */
 .trolley { animation: gatagoto 0.62s linear infinite; }
@@ -358,10 +366,10 @@ button.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); z-index: 3; }
 }
 .judge-mark { position: absolute; left: 50%; top: 52%; width: 130px; height: 130px; transform: translate(-50%, -50%) scale(0.4); opacity: 0; transition: transform 0.25s cubic-bezier(.3,1.6,.5,1), opacity 0.15s; }
 .judge-mark.is-ok, .judge-mark.is-ng { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-.judge-mark { width: 150px; height: 150px; background: center / contain no-repeat; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.3)); }
+.judge-mark { width: 172px; height: 172px; background: center / contain no-repeat; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.3)); }
 .judge-mark.is-ng.is-gone { opacity: 0; transition: opacity 0.25s ease; } /* ✕が消えてから、びんが減る */
-.judge-mark.is-ok { background-image: url("../images/ui/mark-ok.png"); }
-.judge-mark.is-ng { background-image: url("../images/ui/mark-ng.png"); }
+.judge-mark.is-ok { background-image: url("../images/ui/mark-ok.webp"); }
+.judge-mark.is-ng { background-image: url("../images/ui/mark-ng.webp"); }
 
 /* 下の文字の枠 */
 .screen-game .message { left: 232px; top: 326px; width: 380px; height: 60px; font-size: 20px; line-height: 1.4; }
@@ -369,7 +377,7 @@ button.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); z-index: 3; }
 .screen-game .message.is-ok-text { color: #e8131a; font-size: 26px; }
 .screen-game .message.is-ng-text { color: #e8131a; font-size: 26px; }
 .screen-game .message.is-timeup-text { color: #1a26b8; font-size: 26px; }
-.ready-ring { left: 422px; top: 200px; }
+.ready-ring { left: 422px; top: 212px; }
 .btn-map { left: 247px; top: 322px; width: 350px; height: 54px; font-size: 24px; letter-spacing: 0.04em; display: none; }
 
 /* 「スマホを元の角度に戻してね！」。しばらく戻らないと is-strong が付いて、枠ごと大きく光る */
@@ -523,6 +531,34 @@ html:lang(ja) .explain-body .fit { white-space: pre; } /* 日本語は quiz-data
 .ranking-list { list-style: none; }
 .ranking-list li.is-current { color: #e8131a; }
 .result-trolley { position: absolute; left: 50%; bottom: 0; width: 210px; transform: translateX(-50%); }
+/* 称号（正解数で変わる） */
+.result-rank {
+  position: absolute; left: 50%; top: 110px; width: 248px; height: 72px; margin-left: -124px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: var(--cream); border: 4px double var(--brick); border-radius: 10px; color: var(--brown); white-space: nowrap;
+}
+.result-rank-label { font-size: 14px; line-height: 1.2; letter-spacing: 0.08em; }
+.result-rank-name { font-size: 29px; line-height: 1.25; font-weight: normal; letter-spacing: 0.04em; color: var(--brick); }
+.lang-en .result-rank-name { font-size: 24px; letter-spacing: 0; }
+.screen-result.is-active .result-rank { animation: rank-in 0.5s 0.35s cubic-bezier(.3, 1.6, .5, 1) backwards; }
+@keyframes rank-in { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.btn-review { left: 50%; top: 190px; width: 248px; height: 38px; margin-left: -124px; border-radius: 6px; font-size: 17px; letter-spacing: 0.02em; z-index: 1; }
+
+/* 問題のふり返り */
+.review .explain-panel { justify-content: center; gap: 5px; padding: 24px 42px 22px; }
+.review .explain-head { height: 38px; font-size: 29px; color: var(--brick); }
+.review-question { width: 640px; height: 30px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 16px; line-height: 1.2; color: #3a2510; }
+.review-question .fit { white-space: nowrap; }
+.lang-en .review-question { height: 36px; font-size: 15px; }
+.lang-en .review-question .fit { white-space: normal; }
+.lang-en .review .explain-main { height: 188px; }
+.review .explain-main { height: 194px; }
+.review-buttons { display: flex; align-items: center; justify-content: center; gap: 14px; height: 42px; font-size: 19px; color: var(--brown); }
+.review-buttons .navy-btn { position: static; width: 110px; height: 40px; }
+.review-buttons .navy-btn:disabled { opacity: 0.3; cursor: default; }
+.review-buttons #btn-review-close { margin-left: 34px; width: 130px; background: var(--brick); }
+#review-page { min-width: 52px; text-align: center; }
+
 .btn-title { left: 92px; top: 336px; width: 180px; height: 44px; }
 .btn-retry { right: 92px; top: 336px; width: 180px; height: 44px; }
 
