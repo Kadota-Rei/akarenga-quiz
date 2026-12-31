@@ -1,7 +1,9 @@
 <!DOCTYPE html>
-<html lang="ja" class="lang-ja">
+<html lang="ja" class="lang-ja notranslate" translate="no">
 <head>
   <meta charset="UTF-8">
+  <!-- ブラウザの自動翻訳を止める。英語版のあとに日本語版で遊ぶと、日本語まで「英語」として翻訳され、文字がおかしくなるため -->
+  <meta name="google" content="notranslate">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#f8a93c">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -13,10 +15,23 @@
   <link rel="icon" type="image/png" href="images/icons/icon-192.png">
   <meta name="description" content="スマホを傾けて答える！半田赤レンガ建物のクイズラリー">
   <title>半田赤レンガ クイズラリー</title>
+  <!-- LINE や SNS でリンクを送ったときに出る画像と説明（公開する場所が変わったら URL も直す） -->
+  <link rel="canonical" href="https://kadota-rei.github.io/akarenga-quiz/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ja_JP">
+  <meta property="og:site_name" content="半田赤レンガ クイズラリー">
+  <meta property="og:title" content="半田赤レンガ クイズラリー">
+  <meta property="og:description" content="スマホを傾けて答えよう！赤レンガ建物をめぐる全5問のクイズラリー">
+  <meta property="og:url" content="https://kadota-rei.github.io/akarenga-quiz/">
+  <meta property="og:image" content="https://kadota-rei.github.io/akarenga-quiz/images/ogp.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="半田赤レンガ クイズラリーのタイトルと、ビールびんを積んだトロッコの絵">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="preload" href="fonts/YuseiMagic-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
+<body class="notranslate" translate="no">
   <!-- 縦向きのときの案内 -->
   <div class="rotate-notice">
     <div class="rotate-phone" aria-hidden="true"></div>
@@ -32,6 +47,12 @@
       <div class="title-buttons step-start">
         <button id="btn-start" class="draw-btn btn-start" type="button" data-text="start"></button>
       </div>
+      <!-- 途中でアプリが閉じたあとに開いたとき -->
+      <div class="title-buttons step-resume">
+        <button id="btn-continue" class="draw-btn" type="button" data-text="resumeGo"></button>
+        <button id="btn-new" class="draw-btn" type="button" data-text="resumeNew"></button>
+        <p id="resume-note" class="resume-note"></p>
+      </div>
       <div class="title-buttons step-lang">
         <button id="btn-lang-ja" class="draw-btn btn-japanese" type="button">日本語</button>
         <button id="btn-lang-en" class="draw-btn btn-english" type="button">English</button>
@@ -45,9 +66,9 @@
 
     <!-- ===== ルール説明 ===== -->
     <section id="screen-rules" class="screen screen-rules">
-      <img class="rules-trolley" src="images/trolley/trolley-5.png" alt="">
+      <img class="rules-trolley" src="images/trolley/trolley-5.webp" alt="">
       <div class="rules-image">
-        <img id="rules-image" src="images/rules/rules-ja.jpg" alt="">
+        <img id="rules-image" src="images/rules/rules-ja.webp" alt="">
         <div class="hold-ring" data-ring="left"><svg viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-arc" cx="22" cy="22" r="18"/></svg></div>
         <div class="hold-ring" data-ring="right"><svg viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-arc" cx="22" cy="22" r="18"/></svg></div>
       </div>
@@ -69,7 +90,7 @@
 
       <div class="count-sign">
         <span class="count-bar"></span>
-        <img src="images/ui/sign-hanging.png" alt="">
+        <img src="images/ui/sign-hanging.webp" alt="">
         <span id="count-text" class="count-text"></span>
       </div>
 
@@ -78,27 +99,27 @@
       <!-- 選択肢（左） -->
       <div class="side side-left" data-side="left">
         <button id="choice-left" class="choice-sign" type="button">
-          <img src="images/ui/sign-left.png" alt="">
+          <img src="images/ui/sign-left.webp" alt="">
           <span class="choice-text"></span>
           <span class="hold-ring" data-ring="left"><svg viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-arc" cx="22" cy="22" r="18"/></svg></span>
         </button>
-        <div id="pic-left" class="pic-sign"><img class="pic-board" src="images/ui/sign-picture.png" alt=""><img class="pic-image" alt=""></div>
+        <div id="pic-left" class="pic-sign"><img class="pic-board" src="images/ui/sign-picture.webp" alt=""><img class="pic-image" alt=""></div>
       </div>
 
       <!-- トロッコ -->
       <div class="trolley-wrap">
-        <img id="trolley" class="trolley" src="images/trolley/trolley-5.png" alt="トロッコ">
+        <img id="trolley" class="trolley" src="images/trolley/trolley-5.webp" alt="トロッコ">
         <div id="judge-mark" class="judge-mark" aria-hidden="true"></div>
       </div>
 
       <!-- 選択肢（右） -->
       <div class="side side-right" data-side="right">
         <button id="choice-right" class="choice-sign" type="button">
-          <img src="images/ui/sign-right.png" alt="">
+          <img src="images/ui/sign-right.webp" alt="">
           <span class="choice-text"></span>
           <span class="hold-ring" data-ring="right"><svg viewBox="0 0 44 44"><circle class="ring-bg" cx="22" cy="22" r="18"/><circle class="ring-arc" cx="22" cy="22" r="18"/></svg></span>
         </button>
-        <div id="pic-right" class="pic-sign"><img class="pic-board" src="images/ui/sign-picture.png" alt=""><img class="pic-image" alt=""></div>
+        <div id="pic-right" class="pic-sign"><img class="pic-board" src="images/ui/sign-picture.webp" alt=""><img class="pic-image" alt=""></div>
       </div>
 
       <!-- 下の文字の枠 / マップ確認ボタン -->
@@ -149,10 +170,14 @@
         <p data-text="detail"></p>
         <p id="result-time"></p>
         <p id="result-accuracy"></p>
-        <p data-text="finalScore"></p>
-        <p id="result-score"></p>
+        <p id="result-count"></p>
       </div>
-      <img id="result-trolley" class="result-trolley" src="images/trolley/trolley-5.png" alt="">
+      <div class="result-rank">
+        <span class="result-rank-label" data-text="rankLabel"></span>
+        <strong id="result-rank" class="result-rank-name"></strong>
+      </div>
+      <button id="btn-review" class="green-btn btn-review" type="button"></button>
+      <img id="result-trolley" class="result-trolley" src="images/trolley/trolley-5.webp" alt="">
       <div class="result-card result-ranking">
         <p data-text="ranking"></p>
         <ol id="ranking-list" class="ranking-list"></ol>
@@ -160,6 +185,24 @@
       <button id="btn-title" class="navy-btn btn-title" type="button" data-text="btnTitle"></button>
       <button id="btn-retry" class="navy-btn btn-retry" type="button" data-text="btnRetry"></button>
     </section>
+
+    <!-- 結果画面から開く、問題のふり返り -->
+    <div id="review" class="overlay review" hidden>
+      <div class="explain-panel">
+        <p id="review-head" class="explain-head"></p>
+        <p id="review-question" class="review-question"></p>
+        <div class="explain-main">
+          <img id="review-photo" class="explain-photo" alt="">
+          <p id="review-body" class="explain-body"></p>
+        </div>
+        <div class="review-buttons">
+          <button id="btn-review-prev" class="navy-btn" type="button" data-text="prev"></button>
+          <span id="review-page"></span>
+          <button id="btn-review-next" class="navy-btn" type="button" data-text="nextPage"></button>
+          <button id="btn-review-close" class="navy-btn" type="button" data-text="close"></button>
+        </div>
+      </div>
+    </div>
 
     <!-- 音のオン/オフ（どの画面でも右上） -->
     <button id="btn-sound" class="btn-sound" type="button">
@@ -174,7 +217,7 @@
     <div id="help" class="overlay help" hidden>
       <div class="help-panel">
         <p id="help-note" class="help-note"></p>
-        <img class="help-image" src="images/ui/guide-permission.jpg" alt="">
+        <img class="help-image" src="images/ui/guide-permission.webp" alt="">
         <button id="btn-help-close" class="navy-btn btn-help-close" type="button" data-text="close"></button>
       </div>
     </div>
