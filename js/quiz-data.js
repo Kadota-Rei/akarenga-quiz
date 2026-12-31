@@ -10,6 +10,7 @@
  *   photo  : 答えのあとの解説に出す写真（横長 4:3 がぴったり。同じ名前で上書きすれば差し替わる）
  *   images : 選択肢の絵の看板に出す画像（correct = 正解側 / wrong = 不正解側）
  *   ja / en: spot = スポット画面の案内文、question = 問題文（\n で改行）、correct / wrong = 選択肢、
+ *            ふりがなは {漢字|かんじ} と書く。
  *            explain = 答えのあとに出す解説（\n で改行。日本語は1行18文字までがきれいに入る）
  */
 const PRACTICE = {
@@ -20,16 +21,16 @@ const PRACTICE = {
 
 const QUESTIONS = [
   {
-    map: "images/maps/map-01.png",
+    map: "images/maps/map-01.webp",
     photo: "images/explain/explain-01.jpg", // 解説に出す館内の写真
     pin: { x: 8.4, y: 9.4 },             // マップ上のピンの位置（%）。拡大したときにここを表示
-    images: { correct: "images/choices/wall-brace.png", wrong: "images/choices/wall-brick.png" },
+    images: { correct: "images/choices/wall-brace.webp", wrong: "images/choices/wall-brick.png" },
     ja: {
       spot: "赤レンガを外から観察してみよう！",
       question: "赤レンガ建物の南東側の壁に見られる、\n木枠とレンガを組み合わせた特徴的な構造は何？",
       correct: "ハーフティン\nバー構造",
       wrong: "組積造\n（そせきぞう）",
-      explain: "建物の南東側には、木造の柱と梁で\nつくった骨組みの間をレンガで埋めた\n「ハーフティンバー」構造が\n使われています。\n中世からルネサンス期にかけて、\n北ヨーロッパで広く用いられた\n建築様式です。",
+      explain: "建物の南東側には、木造の柱と{梁|はり}で\nつくった骨組みの間をレンガで埋めた\n「ハーフティンバー」構造が\n使われています。\n中世からルネサンス期にかけて、\n北ヨーロッパで広く用いられた\n建築様式です。",
     },
     en: {
       spot: "Look at the red brick building from the outside!",
@@ -40,16 +41,16 @@ const QUESTIONS = [
     },
   },
   {
-    map: "images/maps/map-02.png",
+    map: "images/maps/map-02.webp",
     photo: "images/explain/explain-02.jpg", // 解説に出す館内の写真
     pin: { x: 26.9, y: 42.9 },             // マップ上のピンの位置（%）。拡大したときにここを表示
-    images: { correct: "images/choices/stairs-wood.png", wrong: "images/choices/stairs-brick.png" },
+    images: { correct: "images/choices/stairs-wood.webp", wrong: "images/choices/stairs-brick.webp" },
     ja: {
       spot: "長い廊下で階段を探してみよう！",
-      question: "創建当初からある、5階建ての塔屋最上階まで\n続いている階段は、何で作られてた？",
+      question: "{創建|そうけん}当初からある、5階建ての{塔屋|とうや}最上階まで\n続いている階段は、何で作られている？",
       correct: "木製階段",
       wrong: "レンガ製階段",
-      explain: "創建当時からある木製階段は、\n5階建ての塔屋の最上階まで\n続いています（最上階は鋼製の階段）。\n「浸漬」「醸造」の部門と\n「醗酵」「貯蔵」の部門を結ぶ、\n建物の中心的な場所にありました。",
+      explain: "{創建|そうけん}当時からある木製階段は、\n5階建ての{塔屋|とうや}の最上階まで\n続いています（最上階は{鋼製|こうせい}の階段）。\n「{浸漬|しんせき}」「{醸造|じょうぞう}」の部門と\n「{醗酵|はっこう}」「{貯蔵|ちょぞう}」の部門を結ぶ、\n建物の中心的な場所にありました。",
     },
     en: {
       spot: "Find the stairs along the long corridor!",
@@ -60,10 +61,10 @@ const QUESTIONS = [
     },
   },
   {
-    map: "images/maps/map-03.png",
+    map: "images/maps/map-03.webp",
     photo: "images/explain/explain-03.jpg", // 解説に出す館内の写真
     pin: { x: 27.8, y: 69.7 },             // マップ上のピンの位置（%）。拡大したときにここを表示
-    images: { correct: "images/choices/arch-beam.png", wrong: "images/choices/t-beam.png" },
+    images: { correct: "images/choices/arch-beam.webp", wrong: "images/choices/t-beam.png" },
     ja: {
       spot: "通路の上を見上げてみよう！",
       question: "高い耐震・耐火・断熱性能を持たせるために、\n床に採用された構造はどっち？",
@@ -80,16 +81,16 @@ const QUESTIONS = [
     },
   },
   {
-    map: "images/maps/map-04.png",
+    map: "images/maps/map-04.webp",
     photo: "images/explain/explain-04.jpg", // 解説に出す館内の写真
     pin: { x: 34.0, y: 79.6 },             // マップ上のピンの位置（%）。拡大したときにここを表示
-    images: { correct: "images/choices/wall-opening-arch.png", wrong: "images/choices/wall-opening-square.png" },
+    images: { correct: "images/choices/wall-opening-arch.webp", wrong: "images/choices/wall-opening-square.webp" },
     ja: {
       spot: "パサージュの壁を観察してみよう！",
-      question: "ビール樽の収まりをよくするため、\nパサージュの内壁に施された工夫はどれ？",
-      correct: "丸い\n切り欠き壁",
-      wrong: "四角い\n切り欠き壁",
-      explain: "ビールを低温で熟成・貯蔵するため、\n1階では木製の樽を\n左右に2段ずつ積んでいました。\n樽の収まりをよくするため、\n両端の内壁に丸みを持たせて\n切り欠いています。",
+      question: "ビール{樽|だる}の収まりをよくするため、\nパサージュの{内壁|ないへき}に{施|ほどこ}された工夫はどれ？",
+      correct: "丸い\n切り{欠|か}き壁",
+      wrong: "四角い\n切り{欠|か}き壁",
+      explain: "ビールを低温で{熟成|じゅくせい}・{貯蔵|ちょぞう}するため、\n1階では木製の{樽|たる}を\n左右に2段ずつ積んでいました。\n樽の収まりをよくするため、\n両端の{内壁|ないへき}に丸みを持たせて\n切り欠いています。",
     },
     en: {
       spot: "Look at the walls of the Passage!",
@@ -100,16 +101,16 @@ const QUESTIONS = [
     },
   },
   {
-    map: "images/maps/map-05.png",
+    map: "images/maps/map-05.webp",
     photo: "images/explain/explain-05.jpg", // 解説に出す館内の写真
     pin: { x: 81.5, y: 88.0 },             // マップ上のピンの位置（%）。拡大したときにここを表示
-    images: { correct: "images/choices/wall-bullets.png", wrong: "images/choices/wall-soot.png" },
+    images: { correct: "images/choices/wall-bullets.webp", wrong: "images/choices/wall-soot.webp" },
     ja: {
       spot: "赤レンガ建物北側の外壁を見にいこう！",
-      question: "赤レンガ建物北側の外壁に今も残っている、\n第二次世界大戦の傷跡とは何？",
-      correct: "機銃掃射\nによる弾痕",
+      question: "赤レンガ建物北側の外壁に今も残っている、\n第二次世界大戦の{傷跡|きずあと}とは何？",
+      correct: "{機銃掃射|きじゅうそうしゃ}\nによる{弾痕|だんこん}",
       wrong: "火災による\n赤レンガの\n黒ずみ",
-      explain: "1945年7月15日、\nアメリカ軍の戦闘機P-51が\n3〜6機の編隊で飛来し、\n機銃掃射を受けました。\n建物北側の壁には、\n今も多くの弾痕が残っています。",
+      explain: "1945年7月15日、\nアメリカ軍の戦闘機P-51が\n3〜6機の{編隊|へんたい}で飛来し、\n{機銃掃射|きじゅうそうしゃ}を受けました。\n建物北側の壁には、\n今も多くの{弾痕|だんこん}が残っています。",
     },
     en: {
       spot: "Go see the north outer wall of the building!",

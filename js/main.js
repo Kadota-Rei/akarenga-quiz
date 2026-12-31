@@ -22,6 +22,7 @@
   const RANKING_KEY = "handa-akarenga-quizrally-ranking-v2";
   const LANG_KEY = "handa-akarenga-quizrally-lang";
   const MUTE_KEY = "handa-akarenga-quizrally-muted";
+  const PROGRESS_KEY = "handa-akarenga-quizrally-progress-v1"; // 途中の記録
 
   // ---------- 要素 ----------
   const $ = (id) => document.getElementById(id);
@@ -55,7 +56,7 @@
     resultLine: $("result-line"),
     resultTime: $("result-time"),
     resultAccuracy: $("result-accuracy"),
-    resultScore: $("result-score"),
+    resultCount: $("result-count"),
     resultTrolley: $("result-trolley"),
     rankingList: $("ranking-list"),
     help: $("help"),
@@ -149,8 +150,24 @@
       node.replaceChildren(span);
       fitTargets.add(node);
     }
-    span.textContent = text;
+    fillText(span, text);
     queueFit();
+  }
+  // ふりがな：{漢字|かんじ} を <ruby> にして入れる
+  const RUBY = /\{([^{}|]+)\|([^{}|]+)\}/g;
+  const plainText = (text) => text.replace(RUBY, "$1");
+  function fillText(node, text) {
+    node.textContent = "";
+    let from = 0;
+    for (const m of text.matchAll(RUBY)) {
+      const ruby = document.createElement("ruby");
+      const rt = document.createElement("rt");
+      rt.textContent = m[2];
+      ruby.append(m[1], rt);
+      node.append(text.slice(from, m.index), ruby);
+      from = m.index + m[0].length;
+    }
+    node.append(text.slice(from));
   }
   function queueFit() {
     if (fitQueued) return;
@@ -208,7 +225,38 @@
     screens[name].classList.add("is-active");
     queueFit();
     app.dataset.screen = name;
+    keepAwake(name === "rules" || name === "game");
   }
+
+  // ---------- 画面が勝手に消えないようにする（移動中や解説を読んでいる間） ----------
+  // 対応していないブラウザでは何もしない。アプリを切り替えると自動で解除されるので、戻ったときに頼みなおす
+  const awake = { want: false, lock: null, asking: false, touchedAt: 0 };
+  async function askAwake() {
+    if (!awake.want || awake.lock || awake.asking || document.hidden || !navigator.wakeLock) return;
+    awake.asking = true;
+    try {
+      const lock = await navigator.wakeLock.request("screen");
+      lock.addEventListener("release", () => { if (awake.lock === lock) awake.lock = null; });
+      awake.lock = lock;
+      if (!awake.want) dropAwake(); // 頼んでいる間に、いらなくなった
+    } catch (err) { /* 電池が少ないときなどは断られる。次にさわったときにまた頼む */ }
+    awake.asking = false;
+  }
+  function dropAwake() {
+    if (awake.lock) awake.lock.release().catch(() => {});
+    awake.lock = null;
+  }
+  function keepAwake(on) {
+    awake.want = on;
+    awake.touchedAt = Date.now();
+    on ? askAwake() : dropAwake();
+  }
+  ["pointerdown", "click"].forEach((type) => window.addEventListener(type, () => {
+    awake.touchedAt = Date.now();
+    askAwake();
+  }, { passive: true, capture: true }));
+  document.addEventListener("visibilitychange", askAwake);
+  setInterval(() => { if (awake.lock && Date.now() - awake.touchedAt > C.awakeMinutes * 60000) dropAwake(); }, 15000);
   function setMode(mode) {
     // 暗い幕の指示は、必ず先に消す（前の問題の分が残っていると、次の問題の最初に一瞬だけ幕が出て「チカッ」とする）
     game.classList.remove("is-dimmed");
@@ -613,11 +661,11 @@
   }
 
   // ---------- 線路：奥から手前へ流れて、走っている感じを出す ----------
-  // 遠近法は「画面の y = 地平線 + F ÷ 奥行き z」。z = 1 がトロッコの車輪の位置で、小さいほど手前
+  // 遠近法は「画面の y = 地平線 + F ÷ 奥行き z」。小さいほど手前で、トロッコの車輪は z = 0.82 の位置（style.css の .trolley-wrap）
   const TRACK = {
     canvas: $("track"),
     cx: 422, horizon: 118, F: 144, far: 9, near: 0.5,
-    gauge: 81,        // 車輪の位置での、中心からレールまでの幅
+    gauge: 81,        // z = 1 での、中心からレールまでの幅
     tieGap: 0.17,     // 枕木の間隔
     offset: 0, speed: 0, curve: 0, last: 0,
     tint: { ok: 0, ng: 0 }, // 背景の色の濃さ（0〜1）
@@ -869,9 +917,51 @@
     clearLater();
     stopTimer();
     stopHold();
-    screens.title.dataset.step = "start";
+    showFirstStep();
     showScreen("title");
     playBgm("title");
+  }
+  /** タイトルの最初のボタン：途中の記録があれば「つづきから / 最初から」、なければ「スタート」 */
+  function showFirstStep() {
+    const p = loadProgress();
+    screens.title.dataset.step = p ? "resume" : "start";
+    if (p) $("resume-note").textContent = p.run.index >= QUESTIONS.length ? t("resumeNoteEnd") : t("resumeNote", { n: p.run.index + 1 });
+  }
+
+  // ---------- 途中の記録（アプリが閉じても、その日のうちなら続きから遊べる） ----------
+  // stage = 再開する場面。preview：問題を見る / spot：マップ / explain：答えたあとの解説
+  const today = () => new Date().toDateString();
+  function saveProgress(stage, isCorrect = false) {
+    const data = { day: today(), stage, isCorrect, correctSide: state.current.correctSide, run: state.run };
+    try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(data)); } catch (err) { /* 保存できなくても続行 */ }
+  }
+  function clearProgress() {
+    try { localStorage.removeItem(PROGRESS_KEY); } catch (err) { /* 何もしない */ }
+  }
+  function loadProgress() {
+    try {
+      const p = JSON.parse(localStorage.getItem(PROGRESS_KEY));
+      const r = p.run, n = QUESTIONS.length;
+      const numbers = [r.index, r.correct, r.misses, r.answerMs].every((v) => Number.isFinite(v) && v >= 0);
+      const answered = p.stage === "explain" ? r.index >= 1 && r.index <= n : ["preview", "spot"].includes(p.stage) && r.index < n;
+      const ok = p.day === today() && numbers && answered && Number.isInteger(r.index)
+        && Array.isArray(r.answers) && r.answers.length === r.index && ["left", "right"].includes(p.correctSide);
+      return ok ? p : null;
+    } catch (err) { return null; }
+  }
+  function resumeRun(p) {
+    clearLater();
+    stopHold();
+    rememberBase(); // いまの持ち方を「元の角度」にする
+    playBgm("quiz");
+    state.run = p.run;
+    if (p.stage === "explain") {
+      prepareQuestion(p.run.index - 1, p.correctSide, false);
+      showScreen("game");
+      showExplain(p.isCorrect);
+    } else {
+      showQuestionPreview(p);
+    }
   }
 
   // ---------- ルール説明 ----------
@@ -935,7 +1025,7 @@
 
   // ---------- 本番 ----------
   function startRun() {
-    state.run = { index: 0, correct: 0, misses: 0, answerMs: 0, score: 0 };
+    state.run = { index: 0, correct: 0, misses: 0, answerMs: 0, answers: [] };
     showQuestionPreview();
   }
 
@@ -967,24 +1057,19 @@
     }, COUNT_OUT_MS);
   }
 
-  /** 問題と選択肢を見せる（まだ時間は進まない）→「マップを確認してみよう！」 */
-  function showQuestionPreview() {
-    clearLater();
-    stopHold();
+  /** 問題と選択肢を画面に入れる */
+  function prepareQuestion(index, correctSide, animate) {
     const r = state.run;
-    const q = QUESTIONS[r.index];
+    const q = QUESTIONS[index];
     const text = q[lang] || q.ja;
-    const correctSide = Math.random() < 0.5 ? "left" : "right";
     const imgs = q.images || {};
     const pick = (side, a, b) => (side === correctSide ? a : b);
     state.current = { q, text, correctSide };
 
-    setMode("preview");
     resetStage();
     el.trolley.src = trolleySrc(r.misses);
-    showCount(r.index + 1, true);
-    later(() => game.classList.add("is-dimmed"), PREVIEW_DIM_MS); // 少し見せてから暗くして、マップのボタンを出す
-    setText(el.question, t("qPrefix", { n: r.index + 1 }) + text.question);
+    showCount(index + 1, animate);
+    setText(el.question, t("qPrefix", { n: index + 1 }) + text.question);
     setChoices(
       pick("left", text.correct, text.wrong),
       pick("right", text.correct, text.wrong),
@@ -992,7 +1077,19 @@
       pick("right", imgs.correct, imgs.wrong),
     );
     setSlider(1);
+  }
+
+  /** 問題と選択肢を見せる（まだ時間は進まない）→「マップを確認してみよう！」。resume = 途中の記録から再開するとき */
+  function showQuestionPreview(resume = null) {
+    clearLater();
+    stopHold();
+    const correctSide = resume ? resume.correctSide : Math.random() < 0.5 ? "left" : "right";
+    setMode("preview");
+    prepareQuestion(state.run.index, correctSide, !resume);
     showScreen("game");
+    if (resume && resume.stage === "spot") { showSpot(); return; }
+    later(() => game.classList.add("is-dimmed"), PREVIEW_DIM_MS); // 少し見せてから暗くして、マップのボタンを出す
+    saveProgress("preview");
   }
 
   /** スポット：ヒントのある場所をマップで確認 */
@@ -1005,6 +1102,7 @@
     showPauseTip();
     $("spot").classList.remove("is-paused");
     setMode("spot");
+    saveProgress("spot");
   }
 
   /** 「クイズ中も右上の一時停止でマップを見られる」案内（{icon} をボタンと同じ見た目の絵に置きかえる） */
@@ -1065,9 +1163,7 @@
     lockChoices(side);
     r.answerMs += usedMs;
     if (side && side === state.current.correctSide) {
-      const remainSec = (C.timeLimit * 1000 - usedMs) / 1000;
       r.correct++;
-      r.score += C.scoreCorrect + Math.round(remainSec * C.scorePerSecond);
       showFeedback("ok", t("correct"));
     } else {
       r.misses++;
@@ -1075,8 +1171,10 @@
       later(() => loseBottle(trolleySrc(r.misses)), NG_TROLLEY_MS);
       showFeedback(side ? "ng" : "timeup", t(side ? "wrong" : "timeUp"));
     }
-    r.index++;
     const isCorrect = Boolean(side) && side === state.current.correctSide;
+    r.index++;
+    r.answers.push(isCorrect);
+    saveProgress("explain", isCorrect);
     later(() => showExplain(isCorrect), C.feedbackMs + (isCorrect ? 0 : NG_EXTRA_MS));
   }
 
@@ -1089,7 +1187,7 @@
     setText(el.explainHead, t(isCorrect ? "explainOk" : "explainNg", { a: answer }));
     el.explainHead.classList.toggle("is-ng", !isCorrect);
     el.explainPhoto.hidden = !q.photo;
-    if (q.photo) { el.explainPhoto.src = q.photo; el.explainPhoto.alt = answer; }
+    if (q.photo) { el.explainPhoto.src = q.photo; el.explainPhoto.alt = plainText(answer); }
     setText(el.explainBody, text.explain);
     el.explainNext.textContent = t(state.run.index >= QUESTIONS.length ? "seeResult" : "nextQuestion");
     setMode("explain");
@@ -1109,20 +1207,20 @@
   function addRecord(record) {
     const list = loadRanking();
     list.push(record);
-    list.sort((a, b) => b.score - a.score || a.date - b.date);
+    list.sort((a, b) => b.correct - a.correct || b.date - a.date); // 正解数の多い順。同じ数なら新しい記録を上に
     const top = list.slice(0, C.rankingSize);
     try { localStorage.setItem(RANKING_KEY, JSON.stringify(top)); } catch (err) { /* 保存できなくても続行 */ }
     return top;
   }
-  const fmt = (n) => n.toLocaleString("ja-JP");
 
   // ---------- 結果 ----------
   function showResult() {
     clearLater();
     stopHold();
+    clearProgress();
     const r = state.run;
     const total = QUESTIONS.length;
-    const record = { score: r.score, correct: r.correct, date: Date.now() };
+    const record = { correct: r.correct, date: Date.now() };
     const list = addRecord(record);
 
     const titleKey = r.correct === total ? "resultPerfect" : r.correct * 2 >= total ? "resultGood" : "resultTry";
@@ -1131,14 +1229,24 @@
     el.resultLine.innerHTML = t("resultLine", { n: r.correct, total });
     el.resultTime.textContent = t("answerTime", { s: (r.answerMs / 1000).toFixed(1) });
     el.resultAccuracy.textContent = t("accuracy", { s: Math.round((r.correct / total) * 100) });
-    el.resultScore.textContent = t("points", { s: fmt(r.score) });
+    el.resultCount.textContent = t("correctCount", { n: r.correct, total });
     el.resultTrolley.src = trolleySrc(r.misses);
+
+    // 称号（文言は texts.js）
+    const rate = r.correct / total;
+    $("result-rank").textContent = t(rate === 1 ? "rankS" : rate >= 0.8 ? "rankA" : rate >= 0.6 ? "rankB" : rate > 0 ? "rankC" : "rankD");
+    // ふり返り：まちがえた問題だけ。全問正解なら全部
+    const missed = r.answers.flatMap((ok, i) => (ok ? [] : [i]));
+    review.list = missed.length ? missed : r.answers.map((_, i) => i);
+    $("btn-review").textContent = t(missed.length ? "reviewMiss" : "reviewAll");
+    review.box.hidden = true;
 
     el.rankingList.innerHTML = "";
     for (let i = 0; i < C.rankingSize; i++) {
       const item = list[i];
       const li = document.createElement("li");
-      li.textContent = t("rankLine", { r: i + 1, s: fmt(item ? item.score : 0) });
+      li.textContent = item ? t("rankLine", { r: list.findIndex((x) => x.correct === item.correct) + 1, n: item.correct }) // 正解数が同じなら同じ順位
+        : t("rankNone", { r: i + 1 });
       if (item && item.date === record.date) li.classList.add("is-current");
       el.rankingList.appendChild(li);
     }
@@ -1146,6 +1254,29 @@
     playBgm(null);
     playSe(r.correct * 2 >= total ? "success" : "fail");
   }
+
+  // ---------- 問題のふり返り ----------
+  const review = { box: $("review"), list: [], at: 0 };
+  function showReview(at) {
+    review.at = Math.max(0, Math.min(review.list.length - 1, at));
+    const index = review.list[review.at];
+    const q = QUESTIONS[index];
+    const text = q[lang] || q.ja;
+    const answer = text.correct.replace(/\n/g, "");
+    review.box.hidden = false;
+    setText($("review-head"), t("reviewHead", { n: index + 1, a: answer }));
+    setText($("review-question"), plainText(text.question.replace(/\n/g, lang === "ja" ? "" : " ")));
+    $("review-photo").hidden = !q.photo;
+    if (q.photo) { $("review-photo").src = q.photo; $("review-photo").alt = plainText(answer); }
+    setText($("review-body"), text.explain || "");
+    $("review-page").textContent = `${review.at + 1} / ${review.list.length}`;
+    $("btn-review-prev").disabled = review.at === 0;
+    $("btn-review-next").disabled = review.at === review.list.length - 1;
+  }
+  $("btn-review").addEventListener("click", () => showReview(0));
+  $("btn-review-prev").addEventListener("click", () => showReview(review.at - 1));
+  $("btn-review-next").addEventListener("click", () => showReview(review.at + 1));
+  $("btn-review-close").addEventListener("click", () => { review.box.hidden = true; });
 
   // ---------- 操作 ----------
   function manualSelect(side) {
@@ -1163,7 +1294,7 @@
     e.preventDefault();
     if (btn.classList.contains("is-pop")) return; // 連打は無視
     // iOS の許可ダイアログと全画面表示は「タップした瞬間」に呼ぶ必要があるので先に始めておく
-    if (btn.id === "btn-next") {
+    if (btn.id === "btn-next" || btn.id === "btn-continue") {
       sensorPromise = requestSensorPermission();
       tryLandscape();
     }
@@ -1185,6 +1316,15 @@
     showRules();
     if (!granted) openHelp(t("sensorNg"));
   });
+  $("btn-continue").addEventListener("click", async () => {
+    const granted = await (sensorPromise || requestSensorPermission());
+    sensorPromise = null;
+    const p = loadProgress();
+    if (!p) { goTitle(); return; } // 日付が変わったなど
+    resumeRun(p);
+    if (!granted) openHelp(t("sensorNg"));
+  });
+  $("btn-new").addEventListener("click", () => { screens.title.dataset.step = "lang"; });
   $("btn-help").addEventListener("click", () => openHelp());
   $("btn-sound").addEventListener("click", () => setMuted(!muted));
   $("btn-help-close").addEventListener("click", () => { el.help.hidden = true; });
@@ -1208,7 +1348,7 @@
   });
   $("btn-zoom-close").addEventListener("click", () => { zoom.box.hidden = true; });
   $("btn-quit").addEventListener("click", () => {
-    if (game.dataset.mode === "paused" && window.confirm(t("quitConfirm"))) goTitle();
+    if (game.dataset.mode === "paused" && window.confirm(t("quitConfirm"))) { clearProgress(); goTitle(); }
   });
   $("btn-title").addEventListener("click", goTitle);
   $("btn-retry").addEventListener("click", () => showReady(true));
@@ -1229,6 +1369,7 @@
   applyLang();
   setMuted(muted);
   app.dataset.screen = "title";
+  showFirstStep();
   setText($("pause-tip"), "");
   playBgm("title"); // 最初のタップで鳴り始める
   startLoading();
