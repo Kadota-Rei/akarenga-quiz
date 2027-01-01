@@ -38,8 +38,10 @@ img { display: block; -webkit-user-drag: none; }
 .fit { display: block; max-width: 100%; text-wrap: balance; } /* main.js が枠に合わせて文字の大きさを決める */
 
 /* ふりがな（quiz-data.js の {漢字|かんじ}） */
-ruby { ruby-align: center; }
-rt { font-size: 0.5em; line-height: 1.1; letter-spacing: 0; font-weight: normal; }
+/* 漢字の真上に重ねるだけで、行の高さには影響しない */
+.ruby { position: relative; display: inline-block; line-height: 1; white-space: nowrap; }
+.rt { position: absolute; left: 50%; bottom: 97%; transform: translateX(-50%); font-size: 0.42em; line-height: 1; letter-spacing: 0; font-weight: normal; pointer-events: none; }
+.has-ruby { line-height: 1.45; }
 
 /* ---------- 844×390 の舞台 ---------- */
 .app {
@@ -299,7 +301,7 @@ button.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); z-index: 3; }
 .count-num { display: inline-block; min-width: 0.62em; text-align: center; } /* 数字の幅が変わっても、ほかの文字が動かないように */
 
 /* 問題文 */
-.question { z-index: 1; /* 傾いたトロッコが、問題文にかぶらないように */ left: 122px; top: 26px; width: 612px; height: 86px; padding: 0 12px; font-size: 21px; line-height: 1.4; white-space: pre-line; }
+.question { left: 122px; top: 26px; width: 612px; height: 86px; padding: 0 12px; font-size: 21px; line-height: 1.4; white-space: pre-line; }
 
 /* 選択肢の看板 */
 .side { position: absolute; top: 0; bottom: 0; width: 0; }
@@ -351,7 +353,7 @@ button.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); z-index: 3; }
 
 /* トロッコ（傾けた側の車輪を軸に傾く） */
 .track { position: absolute; left: calc(-1 * var(--bl, 0px)); top: calc(-1 * var(--bt, 0px)); width: calc(100% + var(--bl, 0px) + var(--br, 0px)); height: calc(100% + var(--bt, 0px) + var(--bb, 0px)); pointer-events: none; }
-.trolley-wrap { position: absolute; left: 306px; top: 98.6px; width: 232px; height: 195px; } /* 下の端が線路の z = 0.82 の位置（main.js の TRACK）。車輪をレールに合わせるため、幅 = 190 ÷ z、下の端 = 118 + 144 ÷ z にする */
+.trolley-wrap { position: absolute; z-index: 2; /* 上の問題文の枠より手前、下の文字の枠より奥 */ left: 276px; top: 94.8px; width: 292px; height: 235px; pointer-events: none; } /* 下の端が線路の z = 0.68 の位置（main.js の TRACK）。車輪をレールに合わせるため、幅 = 199 ÷ z（gauge を変えたら、幅も同じ割合で変える）、下の端 = 118 + 144 ÷ z にする */
 .trolley { position: absolute; left: 0; bottom: 0; width: 100%; transform-origin: 50% 100%; will-change: transform; }
 /* ゆっくり走っているように、いつも小さくガタゴト揺れる（傾きの transform とは別の translate / rotate で重ねる） */
 .trolley { animation: gatagoto 0.62s linear infinite; }
@@ -366,18 +368,18 @@ button.is-pop { animation: pop 0.22s cubic-bezier(.3, 1.8, .5, 1); z-index: 3; }
 }
 .judge-mark { position: absolute; left: 50%; top: 52%; width: 130px; height: 130px; transform: translate(-50%, -50%) scale(0.4); opacity: 0; transition: transform 0.25s cubic-bezier(.3,1.6,.5,1), opacity 0.15s; }
 .judge-mark.is-ok, .judge-mark.is-ng { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-.judge-mark { width: 172px; height: 172px; background: center / contain no-repeat; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.3)); }
+.judge-mark { width: 196px; height: 196px; background: center / contain no-repeat; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.3)); }
 .judge-mark.is-ng.is-gone { opacity: 0; transition: opacity 0.25s ease; } /* ✕が消えてから、びんが減る */
 .judge-mark.is-ok { background-image: url("../images/ui/mark-ok.webp"); }
 .judge-mark.is-ng { background-image: url("../images/ui/mark-ng.webp"); }
 
 /* 下の文字の枠 */
-.screen-game .message { left: 232px; top: 326px; width: 380px; height: 60px; font-size: 20px; line-height: 1.4; }
+.screen-game .message { z-index: 3; /* トロッコより手前 */ left: 232px; top: 326px; width: 380px; height: 60px; font-size: 20px; line-height: 1.4; }
 .screen-game[data-mode="ready"] .message { left: 192px; top: 290px; width: 460px; height: 94px; font-size: 22px; }
 .screen-game .message.is-ok-text { color: #e8131a; font-size: 26px; }
 .screen-game .message.is-ng-text { color: #e8131a; font-size: 26px; }
 .screen-game .message.is-timeup-text { color: #1a26b8; font-size: 26px; }
-.ready-ring { left: 422px; top: 212px; }
+.ready-ring { left: 422px; top: 226px; z-index: 3; }
 .btn-map { left: 247px; top: 322px; width: 350px; height: 54px; font-size: 24px; letter-spacing: 0.04em; display: none; }
 
 /* 「スマホを元の角度に戻してね！」。しばらく戻らないと is-strong が付いて、枠ごと大きく光る */
@@ -639,3 +641,17 @@ html:lang(ja) .explain-body .fit { white-space: pre; } /* 日本語は quiz-data
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- アプリの中の画面で開いたときの案内（縦でも横でも読めるように、舞台の外に置く） ---------- */
+.open-browser { position: fixed; inset: 0; z-index: 60; overflow: auto; display: flex; padding: 12px; background: #f8a93c; color: #3a2510; }
+.open-browser-card { margin: auto; width: 100%; max-width: 560px; padding: 16px 18px; border: 5px solid #b35a26; border-radius: 10px; background: #fff8e8; text-align: center; text-wrap: balance; font-size: 15px; line-height: 1.5; }
+.open-browser-title { font-size: 25px; color: #a8321c; }
+.open-browser-en { font-size: 13px; }
+.open-browser-go { display: block; max-width: 340px; margin: 10px auto; padding: 11px; border-radius: 8px; background: #72e667; color: #3a2510; font-size: 20px; text-decoration: none; }
+.open-browser-help { font-size: 13px; }
+.open-browser-url { margin: 4px 0; font-size: 13px; word-break: break-all; user-select: all; -webkit-user-select: all; }
+.open-browser-sub, .open-browser-stay { margin: 4px; padding: 9px 14px; border-radius: 8px; font-size: 14px; }
+.open-browser-sub { background: #1f2a37; color: #fff; }
+.open-browser-stay { text-decoration: underline; }
+.safari-note { position: absolute; left: 0; right: 0; bottom: 8px; color: #fff; font-size: 13px; line-height: 1.4; text-align: center; }
+.screen-title:not([data-step="start"]) .safari-note { display: none; }
