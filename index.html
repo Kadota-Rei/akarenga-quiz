@@ -47,6 +47,7 @@
       <div class="title-buttons step-start">
         <button id="btn-start" class="draw-btn btn-start" type="button" data-text="start"></button>
       </div>
+      <p id="safari-note" class="safari-note" hidden>QRコードから開いた方へ：コンパスのマークが見えたら、押すと Safari で遊べます<br>Scanned a QR code? Tap the compass icon to open in Safari</p>
       <!-- 途中でアプリが閉じたあとに開いたとき -->
       <div class="title-buttons step-resume">
         <button id="btn-continue" class="draw-btn" type="button" data-text="resumeGo"></button>
@@ -252,6 +253,21 @@
   </div>
 
   <script src="js/files.js"></script>
+  <!-- アプリの中の画面（LINE など）で開いたときの案内（browser.js が出す） -->
+  <div id="open-browser" class="open-browser" hidden>
+    <div class="open-browser-card">
+      <p class="open-browser-title">ブラウザで開いてね！</p>
+      <p>このままだと、スマホを傾けても動かないことがあります。<br>下のボタンで、Safari や Chrome に移れます。</p>
+      <p class="open-browser-en">Please open this page in Safari or Chrome.</p>
+      <a id="btn-open-browser" class="open-browser-go">ブラウザで開く / Open</a>
+      <p class="open-browser-help">移れないときは、画面の端の「…」や共有のマークから<br>「ブラウザで開く」をえらぶか、URLをコピーして開いてください。</p>
+      <p id="open-browser-url" class="open-browser-url"></p>
+      <button id="btn-copy-url" class="open-browser-sub" type="button">URLをコピー / Copy URL</button>
+      <button id="btn-stay" class="open-browser-stay" type="button">このまま遊ぶ / Play here</button>
+    </div>
+  </div>
+
+  <script src="js/browser.js"></script>
   <script src="js/config.js"></script>
   <script src="js/texts.js"></script>
   <script src="js/quiz-data.js"></script>
