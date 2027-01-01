@@ -392,9 +392,45 @@
       .then((buf) => { buffers[name] = buf; playWaiting(); });
   }
 
+  // iPhone の Safari は、ホーム画面から戻ると「running（再生中）」と言いながら音が止まったままのことがある
+  // （WebKit の不具合 263627）。状態の名前だけを信じず、音の時計（currentTime）が進んでいるかも見る
+  const clock = { used: false, stuck: false, restarting: false, time: 0, at: 0, misses: 0 };
+  const audioReady = () => !!audioCtx && audioCtx.state === "running" && !clock.stuck;
+
+  /** 音のしくみを一度止めて、入れ直す。返事が来ないことがあるので、待つ時間に上限をつける */
+  async function restartAudio() {
+    if (!audioCtx || clock.restarting || document.hidden) return;
+    clock.restarting = true;
+    const limit = (job, ms) => Promise.race([job.catch(() => {}), new Promise((ok) => setTimeout(ok, ms))]);
+    await limit(audioCtx.suspend(), 500);
+    if (!document.hidden) await limit(audioCtx.resume(), 1000);
+    clock.time = audioCtx.currentTime;
+    clock.at = performance.now();
+    clock.misses = 0;
+    clock.restarting = false;
+  }
+
+  /** 音の時計を見張る。止まっていたら入れ直し、進んでいたら待っている音を鳴らす */
+  function watchClock() {
+    if (audioCtx.state === "running") clock.used = true;
+    const now = performance.now();
+    if (!clock.used || clock.restarting || document.hidden || now - clock.at < 200) return;
+    const moving = audioCtx.state === "running" && audioCtx.currentTime > clock.time;
+    clock.time = audioCtx.currentTime;
+    clock.at = now;
+    if (moving) {
+      clock.misses = 0;
+      if (clock.stuck) { clock.stuck = false; playWaiting(); }
+    } else if (++clock.misses >= 3) {
+      clock.stuck = true;
+      restartAudio();
+    }
+  }
+  if (audioCtx) setInterval(watchClock, 250);
+
   /** 読み込みと音の許可がそろったら、待っている BGM・効果音を鳴らす */
   function playWaiting() {
-    if (!audioCtx || audioCtx.state !== "running") return;
+    if (!audioReady()) return;
     if (wantedBgm && bgm.name !== wantedBgm) playBgm(wantedBgm);
     if (pendingSe && buffers[pendingSe.name]) {
       const { name, volume, at } = pendingSe;
@@ -405,7 +441,11 @@
 
   function unlockAudio() {
     if (!audioCtx) return;
-    if (audioCtx.state === "running") { playWaiting(); return; }
+    if (audioCtx.state === "running") {
+      if (clock.stuck) restartAudio();
+      else playWaiting();
+      return;
+    }
     // iOS は無音を1回鳴らすと確実に解除される。電話などで中断された状態（interrupted）からも再開する
     audioCtx.resume().then(playWaiting).catch(() => {});
     const s = audioCtx.createBufferSource();
@@ -419,13 +459,15 @@
   if (audioCtx) audioCtx.addEventListener("statechange", playWaiting);
   document.addEventListener("visibilitychange", () => {
     if (!audioCtx) return;
-    if (document.hidden) audioCtx.suspend().catch(() => {});
-    else audioCtx.resume().then(playWaiting).catch(() => {});
+    if (document.hidden) {
+      if (clock.used) clock.stuck = true; // 戻ったあと、時計が進むのを確かめるまでは鳴らさない
+      audioCtx.suspend().catch(() => {});
+    } else if (clock.used) restartAudio();
   });
 
   function playSe(name, volume = C.seVolume) {
     if (!audioCtx) return;
-    if (!buffers[name] || audioCtx.state !== "running") {
+    if (!buffers[name] || !audioReady()) {
       pendingSe = { name, volume, at: performance.now() };
       return;
     }
@@ -453,7 +495,7 @@
     if (!audioCtx) return;
     if (bgm.name === name && bgm.source) return;
     stopBgm();
-    if (!name || !buffers[name] || audioCtx.state !== "running") return;
+    if (!name || !buffers[name] || !audioReady()) return;
     const source = audioCtx.createBufferSource();
     const gain = audioCtx.createGain();
     source.buffer = buffers[name];
@@ -467,7 +509,7 @@
 
   /** 残り3秒のカウント音（短い電子音） */
   function tick() {
-    if (!audioCtx || audioCtx.state !== "running") return;
+    if (!audioReady()) return;
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
     const t0 = audioCtx.currentTime;
