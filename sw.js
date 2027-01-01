@@ -1,7 +1,7 @@
 /* オフライン用：一度読み込んだら、電波がなくても遊べるようにファイルを保存しておく。
  * 画像や音を差し替えたら、VERSION の数字を 1 つ上げてください（古い保存分が入れ替わります）。
  * HTML・CSS・JS は電波があれば毎回最新を読むので、上げなくても反映されます。 */
-const VERSION = "v37";
+const VERSION = "v40";
 const CACHE = "akarenga-quiz-" + VERSION;
 importScripts("js/files.js"); // 画像・音・フォントの一覧（PRELOAD_FILES）
 const FILES = [
