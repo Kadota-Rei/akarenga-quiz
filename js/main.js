@@ -153,21 +153,25 @@
     fillText(span, text);
     queueFit();
   }
-  // ふりがな：{漢字|かんじ} を <ruby> にして入れる
+  // ふりがな：{漢字|かんじ} を入れる。<ruby> は使わない（iPhone の Safari では、ふりがなの分だけ行が高くなり、枠に入れるために文字全体が小さくなるため）
   const RUBY = /\{([^{}|]+)\|([^{}|]+)\}/g;
   const plainText = (text) => text.replace(RUBY, "$1");
   function fillText(node, text) {
     node.textContent = "";
     let from = 0;
     for (const m of text.matchAll(RUBY)) {
-      const ruby = document.createElement("ruby");
-      const rt = document.createElement("rt");
+      const ruby = document.createElement("span");
+      const rt = document.createElement("span");
+      ruby.className = "ruby";
+      rt.className = "rt";
+      rt.setAttribute("aria-hidden", "true");
       rt.textContent = m[2];
       ruby.append(m[1], rt);
       node.append(text.slice(from, m.index), ruby);
       from = m.index + m[0].length;
     }
     node.append(text.slice(from));
+    node.classList.toggle("has-ruby", from > 0);
   }
   function queueFit() {
     if (fitQueued) return;
@@ -661,11 +665,11 @@
   }
 
   // ---------- 線路：奥から手前へ流れて、走っている感じを出す ----------
-  // 遠近法は「画面の y = 地平線 + F ÷ 奥行き z」。小さいほど手前で、トロッコの車輪は z = 0.82 の位置（style.css の .trolley-wrap）
+  // 遠近法は「画面の y = 地平線 + F ÷ 奥行き z」。小さいほど手前で、トロッコの車輪は z = 0.68 の位置（style.css の .trolley-wrap）
   const TRACK = {
     canvas: $("track"),
     cx: 422, horizon: 118, F: 144, far: 9, near: 0.5,
-    gauge: 81,        // z = 1 での、中心からレールまでの幅
+    gauge: 85,        // z = 1 での、中心からレールまでの幅
     tieGap: 0.17,     // 枕木の間隔
     offset: 0, speed: 0, curve: 0, last: 0,
     tint: { ok: 0, ng: 0 }, // 背景の色の濃さ（0〜1）
