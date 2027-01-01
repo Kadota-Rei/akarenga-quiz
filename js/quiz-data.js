@@ -6,6 +6,7 @@
  *
  * 1問の書き方
  *   map    : 「スポット」画面に出す館内マップ（赤いピン入り）
+ *   bg     : 背景の写真。x・y = 写真の中で、線路の奥に合わせたい場所（左上からの %）。at = そこを画面の上から何 px に置くか
  *   pin    : マップのピンの位置（左上からの %）。マップを拡大したとき、ここが見えるようにする
  *   photo  : 答えのあとの解説に出す写真（横長 4:3 がぴったり。同じ名前で上書きすれば差し替わる）
  *   images : 選択肢の絵の看板に出す画像（correct = 正解側 / wrong = 不正解側）
@@ -22,6 +23,7 @@ const PRACTICE = {
 const QUESTIONS = [
   {
     map: "images/maps/map-01.webp",
+    bg: { src: "images/bg/bg-01.webp", x: 51.4, y: 66.9, at: 235 }, // 背景の写真
     photo: "images/explain/explain-01.jpg", // 解説に出す館内の写真
     pin: { x: 8.4, y: 9.4 },             // マップ上のピンの位置（%）。拡大したときにここを表示
     images: { correct: "images/choices/wall-brace.webp", wrong: "images/choices/wall-brick.png" },
@@ -42,6 +44,7 @@ const QUESTIONS = [
   },
   {
     map: "images/maps/map-02.webp",
+    bg: { src: "images/bg/bg-02-03.webp", x: 54.6, y: 43.5, at: 122 }, // 背景の写真
     photo: "images/explain/explain-02.jpg", // 解説に出す館内の写真
     pin: { x: 26.9, y: 42.9 },             // マップ上のピンの位置（%）。拡大したときにここを表示
     images: { correct: "images/choices/stairs-wood.webp", wrong: "images/choices/stairs-brick.webp" },
@@ -62,6 +65,7 @@ const QUESTIONS = [
   },
   {
     map: "images/maps/map-03.webp",
+    bg: { src: "images/bg/bg-02-03.webp", x: 54.6, y: 43.5, at: 122 }, // 背景の写真
     photo: "images/explain/explain-03.jpg", // 解説に出す館内の写真
     pin: { x: 27.8, y: 69.7 },             // マップ上のピンの位置（%）。拡大したときにここを表示
     images: { correct: "images/choices/arch-beam.webp", wrong: "images/choices/t-beam.png" },
@@ -82,6 +86,7 @@ const QUESTIONS = [
   },
   {
     map: "images/maps/map-04.webp",
+    bg: { src: "images/bg/bg-04.webp", x: 52.5, y: 50.5, at: 125 }, // 背景の写真
     photo: "images/explain/explain-04.jpg", // 解説に出す館内の写真
     pin: { x: 34.0, y: 79.6 },             // マップ上のピンの位置（%）。拡大したときにここを表示
     images: { correct: "images/choices/wall-opening-arch.webp", wrong: "images/choices/wall-opening-square.webp" },
@@ -102,6 +107,7 @@ const QUESTIONS = [
   },
   {
     map: "images/maps/map-05.webp",
+    bg: { src: "images/bg/bg-05.webp", x: 51.1, y: 65.5, at: 235 }, // 背景の写真
     photo: "images/explain/explain-05.jpg", // 解説に出す館内の写真
     pin: { x: 81.5, y: 88.0 },             // マップ上のピンの位置（%）。拡大したときにここを表示
     images: { correct: "images/choices/wall-bullets.webp", wrong: "images/choices/wall-soot.webp" },

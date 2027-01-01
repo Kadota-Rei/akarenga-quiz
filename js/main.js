@@ -706,6 +706,57 @@
     }
   }
 
+  // ---------- 問題ごとの背景の写真 ----------
+  // 写真は .claude/tools/make-bg.mjs で、ぼかしてある。写真の奥（入口や廊下の先）を、線路の奥に合わせて置く
+  const ORANGE = "#f8a93c"; // style.css の --orange と同じ色
+  const BG = { canvas: $("bg"), ctx: $("bg").getContext("2d"), images: {}, layers: [{ bg: null, a: 1 }], dirty: true, last: 0, fadeMs: 500 };
+  QUESTIONS.forEach(({ bg }) => {
+    if (!bg || BG.images[bg.src]) return;
+    const img = BG.images[bg.src] = new Image();
+    img.onload = () => { BG.dirty = true; };
+    img.src = bg.src;
+  });
+  /** 背景を変える（null = いつものオレンジ）。前の背景の上に、フェードで重ねる */
+  function setBackground(bg = null) {
+    const top = BG.layers[BG.layers.length - 1];
+    if ((top.bg && top.bg.src) === (bg && bg.src)) return;
+    BG.layers.push({ bg, a: reducedMotion.matches ? 1 : 0 });
+    BG.dirty = true;
+  }
+  const hasPhoto = () => Boolean(BG.layers[BG.layers.length - 1].bg);
+  function drawBackground(now) {
+    const B = BG;
+    const dt = Math.min(50, now - B.last);
+    B.last = now;
+    if (!game.classList.contains("is-active")) return;
+    const ratio = Math.min(2, (window.devicePixelRatio || 1) * (app.getBoundingClientRect().width / STAGE_W || 1));
+    const left = -stage.l, top = -stage.t, wide = STAGE_W + stage.l + stage.r, tall = STAGE_H + stage.t + stage.b;
+    const w = Math.round(wide * ratio), h = Math.round(tall * ratio);
+    if (B.canvas.width !== w || B.canvas.height !== h) { B.canvas.width = w; B.canvas.height = h; B.dirty = true; }
+    if (!B.dirty) return; // 変化がないときは描き直さない
+    const newest = B.layers[B.layers.length - 1];
+    newest.a = Math.min(1, newest.a + dt / B.fadeMs);
+    if (newest.a >= 1) { B.layers = [newest]; B.dirty = false; }
+    const c = B.ctx;
+    c.setTransform(ratio, 0, 0, ratio, stage.l * ratio, stage.t * ratio);
+    c.clearRect(left, top, wide, tall);
+    B.layers.forEach(({ bg, a }) => {
+      c.globalAlpha = a;
+      const img = bg && B.images[bg.src];
+      if (!img || !img.complete || !img.naturalWidth) { // 写真がないとき・読めなかったときは、いつもの色
+        c.fillStyle = ORANGE;
+        c.fillRect(left, top, wide, tall);
+        return;
+      }
+      // (x, y) を (線路の中心, at) に合わせたまま、画面の端まで届く大きさにする
+      const x = bg.x / 100, y = bg.y / 100, iw = img.naturalWidth, ih = img.naturalHeight;
+      const k = Math.max((TRACK.cx - left) / (x * iw), (left + wide - TRACK.cx) / ((1 - x) * iw),
+        (bg.at - top) / (y * ih), (top + tall - bg.at) / ((1 - y) * ih));
+      c.drawImage(img, TRACK.cx - x * iw * k, bg.at - y * ih * k, iw * k, ih * k);
+    });
+    c.globalAlpha = 1;
+  }
+
   // ---------- 線路：奥から手前へ流れて、走っている感じを出す ----------
   // 遠近法は「画面の y = 地平線 + F ÷ 奥行き z」。小さいほど手前で、トロッコの車輪は z = 0.68 の位置（style.css の .trolley-wrap）
   const TRACK = {
@@ -750,7 +801,7 @@
       const step = reducedMotion.matches ? 1 : dt / 0.22;
       T.tint[k] += Math.max(-step, Math.min(step, goal - T.tint[k]));
       if (T.tint[k] <= 0) return;
-      c.fillStyle = `rgba(${rgb}, ${T.tint[k]})`;
+      c.fillStyle = `rgba(${rgb}, ${T.tint[k] * (hasPhoto() ? 0.72 : 1)})`; // 写真のときは、うっすら見えるように
       c.fillRect(left, top, wide, tall);
     });
 
@@ -771,7 +822,7 @@
     ground.addColorStop(0.35, "rgba(150, 80, 20, 0.16)");
     ground.addColorStop(1, "rgba(150, 80, 20, 0.3)");
     c.fillStyle = ground;
-    c.fillRect(left, T.horizon, wide, STAGE_H + stage.b - T.horizon);
+    if (!hasPhoto()) c.fillRect(left, T.horizon, wide, STAGE_H + stage.b - T.horizon); // 写真の上では、線路の下だけ
     strip(-128, 128, near, T.far, 14);
 
     // 枕木（奥から順に）
@@ -846,6 +897,7 @@
     if (game.classList.contains("is-active") && LEAN_MODES.includes(game.dataset.mode)) {
       setTrolleyLean(currentLean());
     }
+    drawBackground(now);
     drawTrack(now);
     drawDim(now);
     if (state.timer) updateTimer(now);
@@ -916,7 +968,8 @@
     );
   }
 
-  function resetStage() {
+  function resetStage(bg = null) {
+    setBackground(bg);
     document.querySelectorAll(".trolley-layer").forEach((n) => n.remove());
     state.manualSide = null; // 前の問題で選んだ側へ、傾いたまま始まらないように
     game.classList.remove("is-ok", "is-ng");
@@ -1112,7 +1165,7 @@
     const pick = (side, a, b) => (side === correctSide ? a : b);
     state.current = { q, text, correctSide };
 
-    resetStage();
+    resetStage(q.bg);
     el.trolley.src = trolleySrc(r.misses);
     showCount(index + 1, animate);
     setText(el.question, t("qPrefix", { n: index + 1 }) + text.question);
